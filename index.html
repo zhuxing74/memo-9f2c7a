@@ -226,7 +226,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v25</div>
+    <div class="status" id="ver">版本 v26</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -275,6 +275,8 @@ let lastSticker = '';
 let lastEiraTs = 0;
 let pendingQuote = null;
 let lastLongPress = 0;
+let photoRequested = false;
+let photoSentThisReply = false;
 
 function saveHistory() {
   try { localStorage.setItem(HIST_STORE, JSON.stringify(history.slice(-300))); } catch(e) {}
@@ -334,6 +336,9 @@ function addSys(text) {
   el.className = 'sys'; el.textContent = text;
   chat.appendChild(el); chat.scrollTop = chat.scrollHeight;
   return el;
+}
+function asksForPhoto(t) {
+  return /(发|来|看|要|给).{0,5}(照片|自拍|图片|图)|看看你|你长啥样|自拍/.test(t || '');
 }
 function previewOf(m) {
   if (m.type === 'sticker') return '[表情]';
@@ -898,7 +903,9 @@ async function sendAsset(kind) {
 async function processReplyPart(p) {
   const mediaTok = p.match(/^\[(照片|图片|视频|语音)\]\s*$/);
   if (mediaTok) {
-    await sendAsset(mediaTok[1] === '视频' ? 'video' : mediaTok[1] === '语音' ? 'audio' : 'image');
+    const kind = mediaTok[1] === '视频' ? 'video' : mediaTok[1] === '语音' ? 'audio' : 'image';
+    const ok = await sendAsset(kind);
+    if (ok && kind === 'image') photoSentThisReply = true;
     return;
   }
   const re = /\[表情(?::([^\]]+))?\]/g;
@@ -1114,6 +1121,7 @@ async function send() {
   const m = { who:'me', text, ts: now() };
   if (pendingQuote) { m.quote = pendingQuote; clearQuote(); }
   history.push(m); saveHistory(); addMsg('me', text, m.ts, m);
+  if (asksForPhoto(text)) photoRequested = true;
   if (busy) { pendingReply = true; return; }
   await replyOnce();
 }
@@ -1122,6 +1130,7 @@ async function replyOnce() {
   if (busy) { pendingReply = true; return; }
   busy = true;
   pendingReply = false;
+  photoSentThisReply = false;
   showTyping();
   try {
     const msgs = [{ role:'system', content: systemPrompt() }];
@@ -1137,8 +1146,14 @@ async function replyOnce() {
         if (i) await sleep(900 + Math.random() * 1500);
         await processReplyPart(parts[i]);
       }
+      if (photoRequested && !photoSentThisReply && assetCounts.image > 0) {
+        await sleep(700);
+        await sendAsset('image');
+      }
+      photoRequested = false;
     } else {
       hideTyping();
+      photoRequested = false;
     }
   } catch(e) {
     hideTyping();
