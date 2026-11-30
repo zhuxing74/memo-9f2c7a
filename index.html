@@ -142,6 +142,31 @@
     max-width: 230px; cursor: pointer; }
   .dycard .dyt { font-size: 13.5px; color: #222; line-height: 1.45; word-break: break-word; }
   .dycard .dyl { font-size: 11px; color: #576b95; margin-top: 5px; }
+  .call { position: fixed; inset: 0; z-index: 95; display: none; flex-direction: column; align-items: center;
+    background: linear-gradient(180deg, #1f2a36, #0d1117); color: #fff;
+    padding: calc(26px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); }
+  .call.show { display: flex; }
+  .call-top { text-align: center; }
+  .call-name { font-size: 22px; font-weight: 600; }
+  .call-status { font-size: 13px; color: #9fb0c0; margin-top: 6px; }
+  .call-time { font-size: 13px; color: #9fb0c0; margin-top: 2px; }
+  .call-mid { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 16px; }
+  .call-avatar { width: 120px; height: 120px; border-radius: 16px; object-fit: cover;
+    box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+  .call-sub { min-height: 46px; max-width: 82%; text-align: center; font-size: 14px;
+    color: #c9d4df; line-height: 1.5; }
+  .call-actions { display: flex; gap: 16px; margin-bottom: 18px; }
+  .cbtn { width: 66px; background: transparent; border: 0; color: #fff; display: flex;
+    flex-direction: column; align-items: center; gap: 6px; }
+  .cbtn span { width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.16);
+    display: flex; align-items: center; justify-content: center; font-size: 20px; }
+  .cbtn em { font-size: 11px; font-style: normal; color: #c9d4df; }
+  .cbtn.on span { background: #07c160; }
+  .cbtn.hangup span { background: #e64340; }
+  .ptt { width: 100%; max-width: 320px; height: 52px; border-radius: 26px; border: 0;
+    background: rgba(255,255,255,.2); color: #fff; font-size: 16px; touch-action: none; }
+  .ptt.rec { background: #07c160; }
 </style>
 </head>
 <body>
@@ -154,6 +179,7 @@
     </div>
     <div class="menu" id="menuBtn">⋯</div>
     <div id="menu">
+      <div id="callBtn">语音通话</div>
       <div id="mapBtn">校区地图</div>
       <div id="settingsBtn">设置 / API Key</div>
       <div id="clear">清空聊天记录</div>
@@ -170,6 +196,25 @@
   </footer>
   <input id="mediaFile" type="file" accept="image/*,video/*" style="display:none">
   <input id="audioFile" type="file" accept="audio/*" style="display:none">
+
+<div class="call" id="callScreen">
+  <div class="call-top">
+    <div class="call-name">Eira</div>
+    <div class="call-status" id="callStatus">正在呼叫…</div>
+    <div class="call-time" id="callTime">00:00</div>
+  </div>
+  <div class="call-mid">
+    <img class="call-avatar" src="./icon.jpg" alt="">
+    <div class="call-sub" id="callSub"></div>
+  </div>
+  <div class="call-actions">
+    <button class="cbtn" id="callMute"><span>🎤</span><em>静音</em></button>
+    <button class="cbtn on" id="callSpeaker"><span>🔊</span><em>扬声器</em></button>
+    <button class="cbtn" id="callBt"><span>BT</span><em>蓝牙</em></button>
+    <button class="cbtn hangup" id="callHangup"><span>📵</span><em>挂断</em></button>
+  </div>
+  <button class="ptt" id="callPTT">按住说话</button>
+</div>
 
 <div class="msgmenu" id="msgMenu"></div>
 
@@ -254,7 +299,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v42</div>
+    <div class="status" id="ver">版本 v43</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -310,6 +355,8 @@ let pendingQuote = null;
 let lastLongPress = 0;
 let photoRequested = false;
 let photoSentThisReply = false;
+let callActive = false, callTimer = null, callStart = 0, callMuted = false, callSpeakerOn = true, callBtOn = false;
+let callAudio = null, callRecObj = null, callChunks = [], callStream = null, callRecStart = 0, callWantStop = false;
 let memFacts = [];
 let coreMem = [];
 let userMsgCount = 0;
@@ -1387,6 +1434,128 @@ async function notifyEira(body) {
     }
   } catch(e) {}
 }
+function setCallSub(t) {
+  const el = document.getElementById('callSub');
+  if (el) el.textContent = t || '';
+}
+function callTick() {
+  if (!callActive) return;
+  const s = Math.floor((Date.now() - callStart) / 1000);
+  const el = document.getElementById('callTime');
+  if (el) el.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+function startCall() {
+  if (callActive) return;
+  callActive = true;
+  callMuted = false; callSpeakerOn = true; callBtOn = false;
+  $('#callScreen').classList.add('show');
+  $('#callStatus').textContent = '正在呼叫…';
+  $('#callTime').textContent = '00:00';
+  setCallSub('');
+  $('#callMute').classList.remove('on');
+  $('#callSpeaker').classList.add('on');
+  $('#callBt').classList.remove('on');
+  setTimeout(() => {
+    if (!callActive) return;
+    $('#callStatus').textContent = '通话中';
+    callStart = Date.now();
+    clearInterval(callTimer);
+    callTimer = setInterval(callTick, 500);
+    setCallSub('Eira：喂？');
+    speakCall('喂？');
+  }, 1600);
+}
+function endCall() {
+  callActive = false;
+  clearInterval(callTimer);
+  callTimer = null;
+  $('#callScreen').classList.remove('show');
+  try { if (callAudio) callAudio.pause(); } catch(e) {}
+  callAudio = null;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  try { if (callRecObj && callRecObj.state !== 'inactive') callRecObj.stop(); } catch(e) {}
+  callRecObj = null; callChunks = [];
+  if (callStream) { callStream.getTracks().forEach(t => t.stop()); callStream = null; }
+  $('#callPTT').classList.remove('rec');
+}
+async function speakCall(text) {
+  if (!text) return;
+  try {
+    if (localStorage.getItem(TTS_STORE) === '1' && voiceSample && localStorage.getItem(ASR_KEY)) {
+      const blob = await synthesizeVoice(text);
+      if (blob && blob.size) {
+        const url = URL.createObjectURL(blob);
+        const a = new Audio(url);
+        callAudio = a;
+        a.volume = callSpeakerOn ? 1 : 0.35;
+        a.onended = () => URL.revokeObjectURL(url);
+        await a.play();
+        return;
+      }
+    }
+  } catch(e) {}
+  if ('speechSynthesis' in window) {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-CN';
+    u.volume = callSpeakerOn ? 1 : 0.35;
+    speechSynthesis.speak(u);
+  }
+}
+async function handleCallVoice(blob) {
+  let text = '';
+  if (localStorage.getItem(ASR_KEY)) {
+    try { text = await transcribeAudio(blob); } catch(e) {}
+  }
+  if (!text) { setCallSub('（没听清，再说一次）'); return; }
+  setCallSub('你：' + text);
+  history.push({ who: 'me', text, ts: now() });
+  saveHistory();
+  const msgs = [{ role: 'system', content: systemPrompt(text) }];
+  history.slice(-16).forEach(m => msgs.push({ role: m.who === 'eira' ? 'assistant' : 'user', content: ctxOf(m) }));
+  try {
+    const reply = await callDS(msgs);
+    const clean = reply.split(/\n+/).map(s => s.trim()).filter(Boolean)
+      .filter(p => !/^\[/.test(p)).join(' ').trim() || '嗯';
+    history.push({ who: 'eira', text: clean, ts: now() });
+    saveHistory();
+    setCallSub('Eira：' + clean);
+    await speakCall(clean);
+  } catch(e) { setCallSub('（她没说话）'); }
+}
+async function callPTTDown(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  if (!callActive || callMuted || callRecObj) return;
+  try {
+    callStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch(err) { setCallSub('麦克风打不开'); return; }
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+  let mime = '';
+  for (const t of types) { if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) { mime = t; break; } }
+  try { callRecObj = new MediaRecorder(callStream, mime ? { mimeType: mime } : undefined); }
+  catch(err) { callStream.getTracks().forEach(t => t.stop()); callStream = null; return; }
+  callChunks = [];
+  callRecObj.ondataavailable = ev => { if (ev.data && ev.data.size) callChunks.push(ev.data); };
+  callRecObj.onstop = async () => {
+    const blob = new Blob(callChunks, { type: callRecObj.mimeType || 'audio/webm' });
+    const dur = Date.now() - callRecStart;
+    try { callStream.getTracks().forEach(t => t.stop()); } catch(e) {}
+    callStream = null; callRecObj = null; callChunks = [];
+    $('#callPTT').classList.remove('rec');
+    if (!callActive) return;
+    if (dur < 600 || !blob.size) { setCallSub('说话时间太短'); return; }
+    await handleCallVoice(blob);
+  };
+  callRecStart = Date.now();
+  callWantStop = false;
+  document.addEventListener('pointerup', () => { callWantStop = true; }, { once: true });
+  callRecObj.start();
+  $('#callPTT').classList.add('rec');
+  setCallSub('正在听…');
+  if (callWantStop) callRecObj.stop();
+}
+function callPTTUp() {
+  if (callRecObj && callRecObj.state !== 'inactive') callRecObj.stop();
+}
 function showTyping() {
   if (typingEl) return;
   typingEl = document.createElement('div');
@@ -1714,6 +1883,26 @@ $('#importFile').onchange = e => {
 };
 $('#settingsBtn').onclick = () => { openSettings(); $('#menu').classList.remove('show'); };
 $('#mapBtn').onclick = () => { $('#menu').classList.remove('show'); $('#mapModal').classList.add('show'); };
+$('#callBtn').onclick = () => { $('#menu').classList.remove('show'); startCall(); };
+$('#callHangup').onclick = endCall;
+$('#callMute').onclick = () => {
+  callMuted = !callMuted;
+  $('#callMute').classList.toggle('on', callMuted);
+  setCallSub(callMuted ? '已静音' : '');
+};
+$('#callSpeaker').onclick = () => {
+  callSpeakerOn = !callSpeakerOn;
+  $('#callSpeaker').classList.toggle('on', callSpeakerOn);
+  if (callAudio) callAudio.volume = callSpeakerOn ? 1 : 0.35;
+};
+$('#callBt').onclick = () => {
+  callBtOn = !callBtOn;
+  $('#callBt').classList.toggle('on', callBtOn);
+  setCallSub('蓝牙音频由手机系统控制，请在控制中心切换');
+};
+$('#callPTT').addEventListener('pointerdown', callPTTDown);
+$('#callPTT').addEventListener('pointerup', callPTTUp);
+$('#callPTT').addEventListener('pointercancel', callPTTUp);
 $('#closeMap').onclick = () => $('#mapModal').classList.remove('show');
 $('#menuBtn').onclick = e => { e.stopPropagation(); $('#menu').classList.toggle('show'); };
 document.addEventListener('click', () => $('#menu').classList.remove('show'));
