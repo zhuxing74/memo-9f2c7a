@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v67</div>
+    <div class="status" id="ver">版本 v68</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -545,15 +545,19 @@ function addCallRecord(text) {
 function cleanAsr(t) {
   return String(t || '')
     .replace(/^\[(你|他)发了一段语音(，说的是：|：)?/, '')
-    .replace(/\]$/, '')
+    .replace(/^[（(](你|他)(刚才)?的?语音内容(是)?[：:]?/, '')
+    .replace(/[\]）)]$/, '')
     .replace(/\[(你|他)发了一段语音(，说的是：|：)?/g, '')
-    .replace(/\]/g, '')
+    .replace(/[（(](你|他)(刚才)?的?语音内容(是)?[：:]?/g, '')
+    .replace(/[\]）)]/g, '')
     .trim();
 }
 function sanitizeVoicePart(s) {
   return String(s || '')
     .replace(/^\[(你|他)发了一段语音(，说的是：|：)?/, '')
-    .replace(/\]$/, '')
+    .replace(/^[（(](你|他)(刚才)?的?语音内容(是)?[：:]?/, '')
+    .replace(/[\]）)]$/, '')
+    .replace(/^(你|他)(刚才)?的?语音内容(是)?[：:]?/, '')
     .trim();
 }
 function meAvatarEl() {
@@ -1506,8 +1510,7 @@ function ctxOf(m) {
     base = m.desc ? '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + '，内容：' + m.desc + ']'
                   : '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + ']';
   } else if (m.type === 'audio') {
-    const who = m.who === 'eira' ? '你' : '他';
-    base = m.asr ? '（' + who + '刚才的语音内容是：' + m.asr + '）' : '（' + who + '发了一条语音）';
+    base = m.asr ? m.asr : '[语音]';
   } else if (m.douyin) {
     base = '[他分享了一个抖音视频' + (m.douyin.title ? '，标题/文案：' + m.douyin.title : '（只有链接，没有标题）') + ']';
   } else if (m.type === 'call') {
