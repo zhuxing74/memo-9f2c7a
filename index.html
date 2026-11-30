@@ -279,6 +279,21 @@
     </select>
     <div class="status" id="ttsStatus"></div>
 
+    <h3>豆包 TTS（Worker）</h3>
+    <p>用豆包音色；Worker 已部署，手机能访问 workers.dev 时可用。</p>
+    <select id="ttsBackend" style="width:100%;height:44px;border:.5px solid #ccc;border-radius:8px;padding:0 10px;font-size:14px;background:#fff">
+      <option value="silicon">硅基流动 CosyVoice2</option>
+      <option value="doubao">豆包（Worker）</option>
+    </select>
+    <input id="doubaoUrl" placeholder="https://eira-9508.572069206z.workers.dev" autocomplete="off">
+    <select id="doubaoVoice" style="width:100%;height:44px;border:.5px solid #ccc;border-radius:8px;padding:0 10px;font-size:14px;background:#fff;margin-bottom:8px">
+      <option value="saturn_zh_female_keainvsheng_tob">可爱女生</option>
+      <option value="saturn_zh_female_tiaopigongzhu_tob">调皮公主</option>
+      <option value="zh_female_xiaohe_uranus_bigtts">小何（通用）</option>
+    </select>
+    <button id="saveDoubao">保存豆包设置</button>
+    <div class="status" id="doubaoStatus"></div>
+
     <h3>她的照片 / 视频 / 语音素材（可选）</h3>
     <p>选一些她的照片、视频或语音。只存在你手机本地，不会上传，导出聊天记录也不包含这些文件。她聊天时会随机发。</p>
     <input id="assetFile" type="file" accept="image/*,video/*,audio/*" multiple>
@@ -304,7 +319,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v46</div>
+    <div class="status" id="ver">版本 v47</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1096,7 +1111,28 @@ async function extractFacts() {
   } catch(e) {}
 }
 
+function ttsBackend() {
+  return localStorage.getItem('eira_tts_backend') || 'silicon';
+}
+function ttsReady() {
+  if (ttsBackend() === 'doubao') return true;
+  return !!(voiceSample && localStorage.getItem(ASR_KEY));
+}
+function ttsOnNow() {
+  return localStorage.getItem(TTS_STORE) === '1' && ttsReady();
+}
 async function synthesizeVoice(text) {
+  if (ttsBackend() === 'doubao') {
+    const base = (localStorage.getItem('eira_doubao_url') || 'https://eira-9508.572069206z.workers.dev').replace(/\/+$/, '');
+    const speaker = localStorage.getItem('eira_doubao_voice') || 'saturn_zh_female_keainvsheng_tob';
+    const r = await fetch(base + '/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, speaker })
+    });
+    if (!r.ok) throw new Error('豆包 ' + r.status);
+    return await r.blob();
+  }
   const key = localStorage.getItem(ASR_KEY);
   if (!key || !voiceSample || !text) return null;
   const mk = audio => ({
@@ -1516,7 +1552,7 @@ function endCall() {
 async function speakCall(text) {
   if (!text) return;
   try {
-    if (localStorage.getItem(TTS_STORE) === '1' && voiceSample && localStorage.getItem(ASR_KEY)) {
+    if (ttsOnNow()) {
       const blob = await synthesizeVoice(text);
       if (blob && blob.size) {
         const url = URL.createObjectURL(blob);
@@ -1684,7 +1720,7 @@ function systemPrompt(userText) {
   const memText = (memFacts.length && (needRecall || memFacts.length <= 10))
     ? '\n\n【你记得的关于他的事】\n' + memFacts.map(x => '- ' + x).join('\n') : '';
   const sumText = chatSummary ? '\n\n【更早的聊天摘要】\n' + chatSummary : '';
-  const ttsText = localStorage.getItem(TTS_STORE) === '1' && voiceSample
+  const ttsText = ttsOnNow()
     ? '\n\n【语音模式】你的回复会被转成语音发给他，正常写文字即可，不要输出 [语音] 标记。'
     : (assetCounts.audio ? '' : '\n\n你没有语音素材，不要输出 [语音]；他要语音时就用文字回，或说发不了。');
   const wText = weatherText ? '\n' + weatherText : '';
@@ -1737,7 +1773,7 @@ async function replyOnce() {
       const extra = Math.random() < 0.08 ? 4000 + Math.random() * 7000 : 0;
       await sleep(think + extra);
       hideTyping();
-      const ttsOn = localStorage.getItem(TTS_STORE) === '1' && voiceSample && localStorage.getItem(ASR_KEY);
+      const ttsOn = ttsOnNow();
       const askedVoice = !!(lastUser && /(语音|发.{0,3}音|说话|声音)/.test(lastUser.text || ''));
       const wantVoice = ttsOn && (askedVoice || Math.random() < 0.3);
       if (wantVoice) {
@@ -1868,6 +1904,9 @@ function openSettings() {
   $('#vlKey').value = localStorage.getItem(VL_KEY) || '';
   $('#asrKey').value = localStorage.getItem(ASR_KEY) || '';
   $('#ttsModel').value = localStorage.getItem('eira_tts_model') || 'FunAudioLLM/CosyVoice2-0.5B';
+  $('#ttsBackend').value = localStorage.getItem('eira_tts_backend') || 'silicon';
+  $('#doubaoUrl').value = localStorage.getItem('eira_doubao_url') || 'https://eira-9508.572069206z.workers.dev';
+  $('#doubaoVoice').value = localStorage.getItem('eira_doubao_voice') || 'saturn_zh_female_keainvsheng_tob';
   $('#notifyStatus').textContent = ('Notification' in window)
     ? (Notification.permission === 'granted' ? '已开启' : Notification.permission === 'denied' ? '已被拒绝，去浏览器设置里改' : '未开启')
     : '这个浏览器不支持通知';
@@ -2023,7 +2062,8 @@ function updateTtsBtn() {
   if (btn) btn.textContent = '语音回复：' + (on ? '开' : '关');
   const st = $('#ttsStatus');
   if (st) {
-    if (!voiceSample) st.textContent = '声音样本没加载';
+    if (ttsBackend() === 'doubao') st.textContent = '豆包 Worker：' + (localStorage.getItem('eira_doubao_voice') || '可爱女生');
+    else if (!voiceSample) st.textContent = '声音样本没加载';
     else if (!localStorage.getItem(ASR_KEY)) st.textContent = '还需要填上面的硅基流动 Key';
     else st.textContent = '';
   }
@@ -2035,6 +2075,14 @@ $('#ttsBtn').onclick = () => {
 $('#ttsModel').onchange = () => {
   localStorage.setItem('eira_tts_model', $('#ttsModel').value);
   addSys('语音模型已切换，下一条生效');
+};
+$('#saveDoubao').onclick = () => {
+  localStorage.setItem('eira_tts_backend', $('#ttsBackend').value);
+  const u = $('#doubaoUrl').value.trim();
+  if (u) localStorage.setItem('eira_doubao_url', u);
+  localStorage.setItem('eira_doubao_voice', $('#doubaoVoice').value);
+  $('#doubaoStatus').textContent = '豆包设置已保存';
+  updateTtsBtn();
 };
 $('#assetFile').onchange = async e => {
   const files = [...e.target.files];
