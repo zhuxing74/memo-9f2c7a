@@ -254,7 +254,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v40</div>
+    <div class="status" id="ver">版本 v41</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1021,7 +1021,7 @@ async function synthesizeVoice(text) {
     input: text,
     references: [{ audio, text: voiceSample.text }],
     response_format: 'mp3',
-    sample_rate: 24000
+    sample_rate: 44100
   });
   const tries = [
     'data:' + voiceSample.mime + ';base64,' + voiceSample.audio,
