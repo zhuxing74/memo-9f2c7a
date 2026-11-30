@@ -197,7 +197,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v19</div>
+    <div class="status" id="ver">版本 v20</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1143,7 +1143,7 @@ $('#clearAssets').onclick = clearAssets;
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 async function decryptPersona(pw) {
-  const r = await fetch('./persona.enc?v=18', { cache: 'no-cache' });
+  const r = await fetch('./persona.enc?v=20', { cache: 'no-cache' });
   if (!r.ok) throw new Error('persona missing');
   const enc = await r.json();
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
