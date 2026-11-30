@@ -343,7 +343,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v64</div>
+    <div class="status" id="ver">版本 v65</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -2209,6 +2209,21 @@ function updateTtsBtn() {
 $('#ttsBtn').onclick = () => {
   localStorage.setItem(TTS_STORE, localStorage.getItem(TTS_STORE) === '1' ? '0' : '1');
   updateTtsBtn();
+};
+$('#testTts').onclick = async () => {
+  const st = $('#ttsTestStatus');
+  st.textContent = '合成中…';
+  try {
+    const b = await synthesizeVoice('你好，我是Eira。');
+    if (!b || !b.size) throw new Error('没有音频');
+    const u = URL.createObjectURL(b);
+    const a = new Audio(u);
+    a.onended = () => URL.revokeObjectURL(u);
+    await a.play();
+    st.textContent = '播放中（后端：' + ttsBackend() + '）';
+  } catch(e) {
+    st.textContent = '失败：' + e.message;
+  }
 };
 $('#ttsModel').onchange = () => {
   localStorage.setItem('eira_tts_model', $('#ttsModel').value);
