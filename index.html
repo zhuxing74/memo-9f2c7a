@@ -343,7 +343,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v63</div>
+    <div class="status" id="ver">版本 v64</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -2277,7 +2277,7 @@ async function loadSchedule(pw) {
   try { scheduleData = await decryptFile('./schedule.enc?v=1', pw); } catch(e) { scheduleData = null; }
 }
 async function loadVoice(pw) {
-  try { voiceSample = await decryptFile('./voice.enc?v=4', pw); } catch(e) { voiceSample = null; }
+  try { voiceSample = await decryptFile('./voice.enc?v=5', pw); } catch(e) { voiceSample = null; }
 }
 
 let unlocked = false;
