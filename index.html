@@ -94,8 +94,13 @@
   .row.eira .voice { background: #fff; }
   .voice .vdur { font-size: 12px; color: #555; margin-left: auto; }
   .voice.playing { opacity: .65; }
-  .vbars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
-  .vbars i { width: 2px; background: #333; border-radius: 1px; display: block; }
+  .vwave { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+  .vwave i { width: 3px; background: #333; border-radius: 2px; display: block; }
+  .vwave i:nth-child(1) { height: 7px; }
+  .vwave i:nth-child(2) { height: 12px; }
+  .vwave i:nth-child(3) { height: 9px; }
+  .voice.playing .vwave { animation: blink 1s infinite; }
+  .voice { justify-content: space-between; }
   #micBtn { touch-action: none; -webkit-user-select: none; user-select: none; }
   .recbar { position: fixed; left: 50%; bottom: calc(82px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     background: rgba(0,0,0,.75); color: #fff; border-radius: 22px; padding: 10px 16px; display: none;
@@ -103,6 +108,27 @@
   .recbar.show { display: flex; }
   .recbar.cancel { background: rgba(200,40,40,.9); }
   .recbar .recdot { width: 8px; height: 8px; border-radius: 50%; background: #ff4d4f; animation: blink 1s infinite; }
+  .row { -webkit-touch-callout: none; }
+  .qmsg { background: rgba(0,0,0,.06); border-left: 3px solid #b7b7b7; padding: 4px 8px; border-radius: 4px;
+    font-size: 12.5px; color: #666; margin-bottom: 5px; max-width: 100%; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .quotebar { display: none; flex: 0 0 auto; background: #f0f0f0; border-top: .5px solid #ddd;
+    padding: 8px 12px; font-size: 12.5px; color: #555; align-items: center; gap: 8px; }
+  .quotebar.show { display: flex; }
+  .quotebar #quoteText { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quotebar .qmark { color: #07c160; font-weight: 600; flex: 0 0 auto; }
+  .quotebar #quoteClose { flex: 0 0 auto; padding: 0 4px; color: #888; font-size: 14px; }
+  .msgmenu { position: fixed; background: #fff; border-radius: 9px; box-shadow: 0 6px 24px rgba(0,0,0,.2);
+    z-index: 90; display: none; overflow: hidden; min-width: 122px; }
+  .msgmenu.show { display: block; }
+  .msgmenu div { padding: 11px 16px; font-size: 14px; border-bottom: .5px solid #eee; }
+  .msgmenu div:last-child { border-bottom: 0; }
+  .sticker-box { display: flex; flex-direction: column; align-items: flex-start; max-width: 140px; }
+  .row.me .sticker-box { align-items: flex-end; }
+  .voice-box { display: flex; flex-direction: column; align-items: flex-start; max-width: 220px; }
+  .row.me .voice-box { align-items: flex-end; }
+  .vtext { font-size: 13px; color: #333; background: #f7f7f7; border-radius: 6px; padding: 6px 10px;
+    margin-top: 4px; max-width: 220px; word-break: break-word; }
 </style>
 </head>
 <body>
@@ -121,6 +147,7 @@
     </div>
   </header>
   <main id="chat"></main>
+  <div class="quotebar" id="quoteBar"><span class="qmark">引用</span><span id="quoteText"></span><span id="quoteClose">✕</span></div>
   <footer>
     <div class="ic" id="mediaBtn">＋</div>
     <input id="txt" placeholder="" autocomplete="off">
@@ -131,7 +158,9 @@
   <input id="mediaFile" type="file" accept="image/*,video/*" style="display:none">
   <input id="audioFile" type="file" accept="audio/*" style="display:none">
 
-<div class="recbar" id="recBar"><span class="recdot"></span><span id="recTime">0:00</span><span id="recHint">松开发送 · 上滑取消</span></div>
+<div class="msgmenu" id="msgMenu"></div>
+
+<div class="recbar" id="recBar"><span class="recmic">🎙</span><span class="recdot"></span><span id="recTime">0:00</span><span id="recHint">松开发送 · 上滑取消</span></div>
 
 <div class="modal" id="sendSheet">
   <div class="sheet">
@@ -197,7 +226,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v20</div>
+    <div class="status" id="ver">版本 v21</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -244,6 +273,8 @@ let pushTimer = null;
 let stickerManifest = null;
 let lastSticker = '';
 let lastEiraTs = 0;
+let pendingQuote = null;
+let lastLongPress = 0;
 
 function saveHistory() {
   try { localStorage.setItem(HIST_STORE, JSON.stringify(history.slice(-300))); } catch(e) {}
@@ -264,20 +295,25 @@ function timeSep(t) {
   el.textContent = (sameDay ? '' : (d.getMonth()+1) + '月' + d.getDate() + '日 ') + fmt(t);
   chat.appendChild(el);
 }
-function addMsg(who, text, ts) {
+function addMsg(who, text, ts, m) {
   ts = ts || now();
   if (ts - lastTs > 300) timeSep(ts);
   lastTs = ts;
   if (who === 'eira') lastEiraTs = ts;
   const row = document.createElement('div');
   row.className = 'row ' + (who === 'eira' ? 'eira' : 'me');
+  row.__m = m || null;
   if (who === 'eira') {
     const img = document.createElement('img');
     img.className = 'avatar'; img.src = './icon.jpg'; img.alt = '';
     row.appendChild(img);
   }
   const b = document.createElement('div');
-  b.className = 'bubble'; b.textContent = text;
+  b.className = 'bubble';
+  if (m && m.quote) b.appendChild(quoteDiv(m.quote));
+  const t = document.createElement('span');
+  t.className = 'btext'; t.textContent = text;
+  b.appendChild(t);
   row.appendChild(b);
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
@@ -286,6 +322,31 @@ function addSys(text) {
   const el = document.createElement('div');
   el.className = 'sys'; el.textContent = text;
   chat.appendChild(el); chat.scrollTop = chat.scrollHeight;
+  return el;
+}
+function previewOf(m) {
+  if (m.type === 'sticker') return '[表情]';
+  if (m.type === 'image') return '[图片]';
+  if (m.type === 'video') return '[视频]';
+  if (m.type === 'audio') return m.asr ? '[语音] ' + m.asr : '[语音]';
+  return (m.text || '').slice(0, 40);
+}
+function quoteDiv(q) {
+  const d = document.createElement('div');
+  d.className = 'qmsg';
+  d.textContent = (q.who === 'eira' ? 'Eira' : '我') + '：' + q.text;
+  return d;
+}
+function setQuote(m) {
+  pendingQuote = { who: m.who, text: previewOf(m), type: m.type };
+  $('#quoteText').textContent = (m.who === 'eira' ? 'Eira' : '我') + '：' + pendingQuote.text;
+  $('#quoteBar').classList.add('show');
+  txt.focus();
+}
+function clearQuote() {
+  pendingQuote = null;
+  $('#quoteBar').classList.remove('show');
+  $('#quoteText').textContent = '';
 }
 function stickerUrl(file) { return './stickers_pack/' + file; }
 function pickSticker(cat) {
@@ -300,21 +361,26 @@ function pickSticker(cat) {
   lastSticker = f;
   return f;
 }
-function addSticker(who, file, ts) {
+function addSticker(who, file, ts, m) {
   ts = ts || now();
   if (ts - lastTs > 300) timeSep(ts);
   lastTs = ts;
   if (who === 'eira') lastEiraTs = ts;
   const row = document.createElement('div');
   row.className = 'row ' + (who === 'eira' ? 'eira' : 'me');
+  row.__m = m || null;
   if (who === 'eira') {
     const img = document.createElement('img');
     img.className = 'avatar'; img.src = './icon.jpg'; img.alt = '';
     row.appendChild(img);
   }
+  const box = document.createElement('div');
+  box.className = 'sticker-box';
+  if (m && m.quote) box.appendChild(quoteDiv(m.quote));
   const im = document.createElement('img');
   im.className = 'sticker'; im.src = stickerUrl(file); im.alt = '';
-  row.appendChild(im);
+  box.appendChild(im);
+  row.appendChild(box);
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
 }
@@ -332,9 +398,11 @@ function buildStickerGrid() {
   }
 }
 function sendSticker(file) {
-  addSticker('me', file);
-  history.push({ who: 'me', type: 'sticker', src: file, ts: now() });
+  const m = { who: 'me', type: 'sticker', src: file, ts: now() };
+  if (pendingQuote) { m.quote = pendingQuote; clearQuote(); }
+  history.push(m);
   saveHistory();
+  addSticker('me', file, m.ts, m);
   document.getElementById('stickerPanel').classList.remove('show');
 }
 
@@ -404,6 +472,7 @@ function addMedia(who, m) {
   if (who === 'eira') lastEiraTs = ts;
   const row = document.createElement('div');
   row.className = 'row ' + (who === 'eira' ? 'eira' : 'me');
+  row.__m = m;
   if (who === 'eira') {
     const av = document.createElement('img');
     av.className = 'avatar'; av.src = './icon.jpg'; av.alt = '';
@@ -411,6 +480,7 @@ function addMedia(who, m) {
   }
   const wrap = document.createElement('div');
   wrap.className = 'media';
+  if (m.quote) wrap.appendChild(quoteDiv(m.quote));
   const el = m.type === 'video' ? document.createElement('video') : document.createElement('img');
   el.className = 'media-el';
   if (m.type === 'video') { el.controls = true; el.playsInline = true; el.preload = 'metadata'; }
@@ -441,18 +511,32 @@ function addAudio(who, m) {
   if (who === 'eira') lastEiraTs = ts;
   const row = document.createElement('div');
   row.className = 'row ' + (who === 'eira' ? 'eira' : 'me');
+  row.__m = m;
   if (who === 'eira') {
     const av = document.createElement('img');
     av.className = 'avatar'; av.src = './icon.jpg'; av.alt = '';
     row.appendChild(av);
   }
+  const box = document.createElement('div');
+  box.className = 'voice-box';
+  if (m.quote) box.appendChild(quoteDiv(m.quote));
   const b = document.createElement('div');
   b.className = 'voice';
   const dur = Math.max(1, Math.round(m.dur || 0));
-  b.style.width = Math.min(180, 84 + Math.min(12, dur) * 8) + 'px';
-  b.innerHTML = '<span class="vbars"><i style="height:6px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:13px"></i></span><span class="vdur">' + dur + '"</span>';
-  b.onclick = () => playVoice(m, b);
-  row.appendChild(b);
+  b.style.width = Math.round(Math.min(200, 70 + Math.min(60, dur) * 2.2)) + 'px';
+  const icon = '<span class="vwave"><i></i><i></i><i></i></span>';
+  b.innerHTML = who === 'eira'
+    ? icon + '<span class="vdur">' + dur + '"</span>'
+    : '<span class="vdur">' + dur + '"</span>' + icon;
+  b.onclick = () => { if (Date.now() - lastLongPress < 700) return; playVoice(m, b); };
+  box.appendChild(b);
+  if (m.asr) {
+    const vt = document.createElement('div');
+    vt.className = 'vtext';
+    vt.textContent = m.asr;
+    box.appendChild(vt);
+  }
+  row.appendChild(box);
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
 }
@@ -497,6 +581,7 @@ async function sendAudioBlob(blob) {
   try { asr = await transcribeAudio(blob); } catch(e) {}
   const m = { who: 'me', type: 'audio', mid, dur, ts: now() };
   if (asr) m.asr = asr;
+  if (pendingQuote) { m.quote = pendingQuote; clearQuote(); }
   history.push(m);
   saveHistory();
   if (!wasBusy) hideTyping();
@@ -663,6 +748,43 @@ async function describeVisual(dataUrl, kind) {
   return typeof c === 'string' ? c.trim() : '';
 }
 
+async function transcribeMessage(m) {
+  if (m.asr) { renderAll(); return; }
+  if (!localStorage.getItem(ASR_KEY)) { addSys('先在设置里填「语音转文字 Key」'); return; }
+  const tip = addSys('转文字中…');
+  try {
+    const rec = await idbGet(m.mid ? 'media' : 'assets', m.mid || m.aid);
+    if (!rec || !rec.blob) { tip.remove(); addSys('这段语音在本机找不到了'); return; }
+    const text = await transcribeAudio(rec.blob);
+    tip.remove();
+    if (text) { m.asr = text; saveHistory(); renderAll(); }
+    else addSys('没听清，再试一次');
+  } catch(e) {
+    tip.remove();
+    addSys('转文字失败：' + (e.message || ''));
+  }
+}
+function showMsgMenu(row, x, y) {
+  const m = row.__m;
+  if (!m) return;
+  const menu = $('#msgMenu');
+  menu.innerHTML = '';
+  const mk = (label, fn) => {
+    const d = document.createElement('div');
+    d.textContent = label;
+    d.onclick = () => { menu.classList.remove('show'); fn(); };
+    menu.appendChild(d);
+  };
+  if (m.type === 'audio') mk('转文字', () => transcribeMessage(m));
+  if (m.text) mk('复制', () => { if (navigator.clipboard) navigator.clipboard.writeText(m.text).catch(() => {}); });
+  mk('引用', () => setQuote(m));
+  mk('取消', () => {});
+  menu.classList.add('show');
+  const w = 130, h = menu.offsetHeight || 130;
+  menu.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
+  menu.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
+}
+
 async function transcribeAudio(blob) {
   const key = localStorage.getItem(ASR_KEY);
   if (!key || !blob) return '';
@@ -698,6 +820,7 @@ async function sendMediaFile(file) {
   try { desc = await describeVisual(dataUrl, isVideo ? 'video' : 'image'); } catch(e) {}
   const m = { who: 'me', type: isVideo ? 'video' : 'image', mid, ts: now() };
   if (desc) m.desc = desc;
+  if (pendingQuote) { m.quote = pendingQuote; clearQuote(); }
   history.push(m);
   saveHistory();
   if (!wasBusy) hideTyping();
@@ -772,13 +895,25 @@ async function processReplyPart(p) {
   while ((m = re.exec(p)) !== null) {
     any = true;
     const before = p.slice(last, m.index).trim();
-    if (before) { addMsg('eira', before); history.push({ who:'eira', text: before, ts: now() }); }
+    if (before) {
+      const mm = { who:'eira', text: before, ts: now() };
+      history.push(mm);
+      addMsg('eira', before, mm.ts, mm);
+    }
     const f = pickSticker(m[1] ? m[1].trim() : m[1]);
-    if (f) { addSticker('eira', f); history.push({ who:'eira', type:'sticker', src: f, ts: now() }); }
+    if (f) {
+      const mm = { who:'eira', type:'sticker', src: f, ts: now() };
+      history.push(mm);
+      addSticker('eira', f, mm.ts, mm);
+    }
     last = re.lastIndex;
   }
   const after = p.slice(last).trim();
-  if (after) { addMsg('eira', after); history.push({ who:'eira', text: after, ts: now() }); }
+  if (after) {
+    const mm = { who:'eira', text: after, ts: now() };
+    history.push(mm);
+    addMsg('eira', after, mm.ts, mm);
+  }
   saveHistory();
 }
 
@@ -804,17 +939,18 @@ function mergeHistory(a, b) {
   return [...m.values()].sort((x, y) => (x.ts || 0) - (y.ts || 0));
 }
 function ctxOf(m) {
-  if (m.type === 'sticker') return '[表情]';
-  if (m.type === 'image' || m.type === 'video') {
+  let base;
+  if (m.type === 'sticker') base = '[表情]';
+  else if (m.type === 'image' || m.type === 'video') {
     const who = m.who === 'eira' ? '你' : '他';
-    return m.desc ? '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + '，内容：' + m.desc + ']'
+    base = m.desc ? '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + '，内容：' + m.desc + ']'
                   : '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + ']';
-  }
-  if (m.type === 'audio') {
+  } else if (m.type === 'audio') {
     const who = m.who === 'eira' ? '你' : '他';
-    return m.asr ? '[' + who + '发了一段语音，说的是：' + m.asr + ']' : '[' + who + '发了一段语音]';
-  }
-  return m.text;
+    base = m.asr ? '[' + who + '发了一段语音，说的是：' + m.asr + ']' : '[' + who + '发了一段语音]';
+  } else base = m.text;
+  if (m.quote) base = '[引用' + (m.quote.who === 'eira' ? '你的' : '他的') + '消息：' + m.quote.text + '] ' + base;
+  return base;
 }
 async function ghCreate() {
   if (!localStorage.getItem(GH_TOKEN)) throw new Error('先填 GitHub token');
@@ -912,10 +1048,10 @@ async function importHistoryFile(file) {
 function renderAll() {
   chat.innerHTML = ''; lastTs = 0;
   history.forEach(m => {
-    if (m.type === 'sticker') addSticker(m.who, m.src, m.ts);
+    if (m.type === 'sticker') addSticker(m.who, m.src, m.ts, m);
     else if (m.type === 'image' || m.type === 'video') addMedia(m.who, m);
     else if (m.type === 'audio') addAudio(m.who, m);
-    else addMsg(m.who, m.text, m.ts);
+    else addMsg(m.who, m.text, m.ts, m);
   });
   chat.scrollTop = chat.scrollHeight;
 }
@@ -964,7 +1100,9 @@ async function send() {
   if (!skill) return;
   if (!localStorage.getItem(KEY_STORE)) { openSettings(); return; }
   txt.value = ''; sendBtn.classList.remove('show');
-  addMsg('me', text); history.push({ who:'me', text, ts: now() }); saveHistory();
+  const m = { who:'me', text, ts: now() };
+  if (pendingQuote) { m.quote = pendingQuote; clearQuote(); }
+  history.push(m); saveHistory(); addMsg('me', text, m.ts, m);
   if (busy) { pendingReply = true; return; }
   await replyOnce();
 }
@@ -1121,6 +1259,36 @@ document.getElementById('audioFile').onchange = async e => {
 const micBtn = document.getElementById('micBtn');
 micBtn.addEventListener('pointerdown', startRec);
 micBtn.addEventListener('contextmenu', e => e.preventDefault());
+$('#quoteClose').onclick = clearQuote;
+
+let lpTimer = null, lpStart = null;
+chat.addEventListener('pointerdown', e => {
+  const row = e.target.closest && e.target.closest('.row');
+  if (!row || !row.__m) return;
+  lpStart = { x: e.clientX, y: e.clientY };
+  clearTimeout(lpTimer);
+  lpTimer = setTimeout(() => {
+    lastLongPress = Date.now();
+    showMsgMenu(row, e.clientX, e.clientY);
+  }, 500);
+});
+chat.addEventListener('pointermove', e => {
+  if (!lpStart) return;
+  if (Math.abs(e.clientX - lpStart.x) > 10 || Math.abs(e.clientY - lpStart.y) > 10) {
+    clearTimeout(lpTimer);
+    lpStart = null;
+  }
+});
+chat.addEventListener('pointerup', () => { clearTimeout(lpTimer); lpStart = null; });
+chat.addEventListener('pointercancel', () => { clearTimeout(lpTimer); lpStart = null; });
+chat.addEventListener('click', e => {
+  if (Date.now() - lastLongPress < 700) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+chat.addEventListener('contextmenu', e => { if (e.target.closest('.row')) e.preventDefault(); });
+chat.addEventListener('scroll', () => $('#msgMenu').classList.remove('show'));
+document.addEventListener('click', e => {
+  if (!e.target.closest('#msgMenu')) $('#msgMenu').classList.remove('show');
+});
 $('#saveVl').onclick = () => {
   const v = $('#vlKey').value.trim();
   if (v) localStorage.setItem(VL_KEY, v);
@@ -1143,7 +1311,7 @@ $('#clearAssets').onclick = clearAssets;
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 async function decryptPersona(pw) {
-  const r = await fetch('./persona.enc?v=20', { cache: 'no-cache' });
+  const r = await fetch('./persona.enc?v=21', { cache: 'no-cache' });
   if (!r.ok) throw new Error('persona missing');
   const enc = await r.json();
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
