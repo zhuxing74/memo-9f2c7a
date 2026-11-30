@@ -254,7 +254,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v38</div>
+    <div class="status" id="ver">版本 v39</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -361,18 +361,21 @@ function timeContext() {
   const anchor = new Date(2026, 10, 30);
   const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const weekNo = 14 + Math.floor((today - anchor) / 86400000 / 7);
-  let sched = '';
+  let sched = '', classState = '';
   try {
     if (scheduleData) {
       const day = d.getDay() || 7;
       const mins = hh * 60 + d.getMinutes();
       const hisList = weekNo % 2 === 0 ? scheduleData.his.even : scheduleData.his.odd;
       const hersList = weekNo <= 14 ? scheduleData.hers.w14 : weekNo <= 16 ? scheduleData.hers.w15_16 : scheduleData.hers.w17;
-      sched = '她现在' + (classAt(hersList, day, mins) ? '正在上课：' + classText(classAt(hersList, day, mins)) : '没课') +
-              '；他现在' + (classAt(hisList, day, mins) ? '正在上课：' + classText(classAt(hisList, day, mins)) : '没课') + '。';
+      const hc = classAt(hersList, day, mins);
+      const bc = classAt(hisList, day, mins);
+      sched = '她现在' + (hc ? '正在上课：' + classText(hc) : '没课') +
+              '；他现在' + (bc ? '正在上课：' + classText(bc) : '没课') + '。';
+      if (hc && /高数/.test(hc.n)) classState = '她现在在上高数，大概率在睡觉/摸鱼，没听课。';
     }
   } catch(e) { sched = ''; }
-  let state = '';
+  let state = classState;
   const dom = d.getDate();
   if (dom >= 27 || dom <= 4) state += '她可能在生理期（每月末到次月初），肚子不舒服、情绪低、不想动。';
   if (hh >= 23 || hh < 2) state += '她已经在宿舍床上，困了，回复短。';
@@ -1828,7 +1831,7 @@ async function decryptFile(url, pw) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function decryptPersona(pw) {
-  const d = await decryptFile('./persona.enc?v=32', pw);
+  const d = await decryptFile('./persona.enc?v=39', pw);
   return d.skill || '';
 }
 async function loadSchedule(pw) {
