@@ -134,6 +134,8 @@
     padding: 6px 0; border-bottom: .5px solid #eee; }
   .memitem span { flex: 1 1 auto; line-height: 1.4; }
   .memitem b { color: #bbb; padding: 0 4px; font-weight: 400; cursor: pointer; }
+  .coretag { font-size: 10px; color: #07c160; border: .5px solid #07c160; border-radius: 4px;
+    padding: 0 3px; margin-right: 6px; flex: 0 0 auto; font-style: normal; }
 </style>
 </head>
 <body>
@@ -241,7 +243,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v33</div>
+    <div class="status" id="ver">版本 v34</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -296,7 +298,18 @@ let lastLongPress = 0;
 let photoRequested = false;
 let photoSentThisReply = false;
 let memFacts = [];
+let coreMem = [];
 let userMsgCount = 0;
+const CORE_STORE = 'eira_core_v1';
+const CORE_SEED = [
+  '你们 2026-09-23 正式在一起',
+  '她妹妹（六年级）轻度抑郁，正在治疗，她很心疼',
+  '她和爸爸关系不好，别主动提',
+  '她生理期在每月最后几天到次月头几天',
+  '她讨厌被查岗、被控制、被联系朋友',
+  '她说过“我是我自己的，不是谁的附属品”',
+  '她喜欢他顺毛的样子，存着他小时候的照片'
+];
 let moodScore = 0, moodReason = '', moodTs = 0;
 const MOOD_STORE = 'eira_mood_v1';
 let awaitingReply = false, awaitingTs = 0;
@@ -926,16 +939,23 @@ async function extractFacts() {
   const recent = history.slice(-24).map(m => (m.who === 'eira' ? 'Eira：' : '他：') + ctxOf(m)).join('\n');
   try {
     const out = await callDS([
-      { role: 'system', content: '你是一个记忆提取器。从聊天里提取关于“他”的、以后还有用的事实：喜好、习惯、计划、重要日期、家人朋友、学校的事。每条一行，最多5条，不要重复已有记忆，不要编。没有就只输出：无' },
-      { role: 'user', content: '已有记忆：\n' + (memFacts.join('\n') || '无') + '\n\n聊天：\n' + recent }
+      { role: 'system', content: '你是一个记忆提取器。从聊天里提取关于“他”的、以后还有用的事实：喜好、习惯、计划、重要日期、家人朋友、学校的事。每条一行，最多5条；对关系有长期重大影响的（吵架/和好/家人/承诺/伤害/重要约定），行首加 !；不要重复已有记忆，不要编。没有就只输出：无' },
+      { role: 'user', content: '已有记忆：\n' + (coreMem.concat(memFacts).join('\n') || '无') + '\n\n聊天：\n' + recent }
     ]);
     const lines = out.split(/\n+/).map(s => s.replace(/^[-*]\s*/, '').trim()).filter(Boolean).filter(s => s !== '无');
-    let changed = false;
-    for (const l of lines) {
-      if (l.length <= 60 && !memFacts.includes(l)) { memFacts.push(l); changed = true; }
+    let changed = false, coreChanged = false;
+    for (let l of lines) {
+      let isCore = l.startsWith('!') || l.startsWith('！');
+      if (isCore) l = l.slice(1).trim();
+      if (!l || l.length > 60) continue;
+      if (isCore) {
+        if (!coreMem.includes(l)) { coreMem.push(l); coreChanged = true; }
+      } else if (!memFacts.includes(l)) { memFacts.push(l); changed = true; }
     }
     memFacts = memFacts.slice(-40);
+    coreMem = coreMem.slice(-20);
     if (changed) localStorage.setItem(FACTS_STORE, JSON.stringify(memFacts));
+    if (coreChanged) localStorage.setItem(CORE_STORE, JSON.stringify(coreMem));
   } catch(e) {}
 }
 
@@ -1019,30 +1039,37 @@ function renderMemList() {
   const el = document.getElementById('memList');
   if (!el) return;
   el.innerHTML = '';
-  if (!memFacts.length) {
+  const addItem = (text, onDel, core) => {
     const d = document.createElement('div');
     d.className = 'memitem';
+    if (core) {
+      const tag = document.createElement('em');
+      tag.className = 'coretag';
+      tag.textContent = '核心';
+      d.appendChild(tag);
+    }
     const s = document.createElement('span');
-    s.textContent = '还没有，聊几轮就会自动记。';
-    d.appendChild(s);
-    el.appendChild(d);
-    return;
-  }
-  memFacts.forEach((f, i) => {
-    const d = document.createElement('div');
-    d.className = 'memitem';
-    const s = document.createElement('span');
-    s.textContent = f;
+    s.textContent = text;
     const b = document.createElement('b');
     b.textContent = '✕';
-    b.onclick = () => {
-      memFacts.splice(i, 1);
-      localStorage.setItem(FACTS_STORE, JSON.stringify(memFacts));
-      renderMemList();
-    };
+    b.onclick = onDel;
     d.appendChild(s); d.appendChild(b);
     el.appendChild(d);
-  });
+  };
+  if (!coreMem.length && !memFacts.length) {
+    addItem('还没有，聊几轮就会自动记。', () => {}, false);
+    return;
+  }
+  coreMem.forEach((f, i) => addItem(f, () => {
+    coreMem.splice(i, 1);
+    localStorage.setItem(CORE_STORE, JSON.stringify(coreMem));
+    renderMemList();
+  }, true));
+  memFacts.forEach((f, i) => addItem(f, () => {
+    memFacts.splice(i, 1);
+    localStorage.setItem(FACTS_STORE, JSON.stringify(memFacts));
+    renderMemList();
+  }, false));
 }
 async function clearAssets() {
   if (!confirm('清空她的素材？已经发到聊天里的不受影响。')) return;
@@ -1301,14 +1328,55 @@ function scheduleForDay(offset) {
     .map(c => c.s + '-' + c.e + ' ' + c.n + (c.l ? '@' + c.l : '')).join('；') || '没课';
   return (offset === 0 ? '今天' : '明天') + '（第' + weekNo + '周 周' + ['日', '一', '二', '三', '四', '五', '六'][day] + '）：她 ' + fmt(hers) + '；他 ' + fmt(his) + '。';
 }
-function systemPrompt() {
+function fmtDate(ts) {
+  const d = new Date(ts * 1000);
+  const p = n => String(n).padStart(2, '0');
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function retrieveMemories(q) {
+  const grams = [];
+  const clean = String(q || '').replace(/[^一-龥a-zA-Z0-9]/g, ' ');
+  for (let i = 0; i < clean.length - 1; i++) {
+    const g = clean.slice(i, i + 2);
+    if (g.length === 2 && !/\s/.test(g)) grams.push(g);
+  }
+  const uniq = [...new Set(grams)];
+  const wantYesterday = /昨天|昨晚/.test(q);
+  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+  const scored = [];
+  history.slice(-300).forEach(m => {
+    const t = ctxOf(m) + (m.text || '');
+    let score = 0;
+    for (const g of uniq) if (t.includes(g)) score++;
+    if (wantYesterday && m.ts * 1000 >= dayStart.getTime() - 86400000 && m.ts * 1000 < dayStart.getTime()) score += 3;
+    if (score > 0) scored.push({ score, m });
+  });
+  scored.sort((a, b) => b.score - a.score);
+  const top = [];
+  const seen = new Set();
+  for (const s of scored) {
+    if (top.length >= 4) break;
+    const key = s.m.ts + '|' + (s.m.text || s.m.src || '');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    top.push(s.m);
+  }
+  if (!top.length) return '【相关回忆】没找到特别相关的旧消息。';
+  top.sort((a, b) => a.ts - b.ts);
+  return '【相关回忆】\n' + top.map(m => '- ' + fmtDate(m.ts) + ' ' + (m.who === 'eira' ? 'Eira' : '他') + '：' + ctxOf(m)).join('\n');
+}
+function systemPrompt(userText) {
   let extra = '';
   if (assetCounts.image || assetCounts.video || assetCounts.audio) {
     extra = '\n\n你手机里有 ' + assetCounts.image + ' 张自己的照片、' + assetCounts.video + ' 段视频、' + assetCounts.audio + ' 段语音素材，可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]。';
   }
-  const memText = memFacts.length ? '\n\n【你记得的关于他的事】\n' + memFacts.map(x => '- ' + x).join('\n') : '';
+  const coreText = coreMem.length ? '\n\n【核心记忆（一直记得，影响你的态度）】\n' + coreMem.map(x => '- ' + x).join('\n') : '';
+  const needRecall = userText && /(昨天|昨晚|前天|上次|那天|之前|以前|还记得|记不记得|你说过|上次说)/.test(userText);
+  const recallText = needRecall ? '\n\n' + retrieveMemories(userText) : '';
+  const memText = (memFacts.length && (needRecall || memFacts.length <= 10))
+    ? '\n\n【你记得的关于他的事】\n' + memFacts.map(x => '- ' + x).join('\n') : '';
   const sumText = chatSummary ? '\n\n【更早的聊天摘要】\n' + chatSummary : '';
-  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + sumText + memText + extra;
+  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + coreText + recallText + sumText + memText + extra;
 }
 
 async function send() {
@@ -1336,7 +1404,8 @@ async function replyOnce() {
   photoSentThisReply = false;
   showTyping();
   try {
-    const msgs = [{ role:'system', content: systemPrompt() }];
+    const lastUser = history.filter(m => m.who === 'me' && m.text).slice(-1)[0];
+    const msgs = [{ role:'system', content: systemPrompt(lastUser ? lastUser.text : '') }];
     history.slice(-16).forEach(m => msgs.push({ role: m.who === 'eira' ? 'assistant' : 'user', content: ctxOf(m) }));
     let reply = await callDS(msgs);
     const hc = currentClassFor('hers');
@@ -1432,7 +1501,7 @@ async function proactive() {
       '3）问他在干嘛/下课没/吃饭没；\n' +
       '4）偶尔单独一行发 [照片]（如果你有素材）。\n' +
       '必须符合当前时间、周数和课表：他在上课就别问“在干嘛”问得太蠢；深夜就是宿舍、洗漱、困。不要重复她最近说过的话（最近说过：' + (recentEira || '无') + '）。只输出消息内容，每条一行。';
-    const reply = await callDS([{ role:'system', content: systemPrompt() }, { role:'user', content: prompt }]);
+    const reply = await callDS([{ role:'system', content: systemPrompt('') }, { role:'user', content: prompt }]);
     hideTyping();
     const parts = reply.split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
     for (let i = 0; i < parts.length; i++) {
@@ -1590,9 +1659,11 @@ $('#assetFile').onchange = async e => {
 };
 $('#clearAssets').onclick = clearAssets;
 $('#clearMem').onclick = () => {
-  if (!confirm('清空她记得的事？')) return;
+  if (!confirm('清空她记得的事（包括核心记忆）？')) return;
   memFacts = [];
+  coreMem = [];
   localStorage.removeItem(FACTS_STORE);
+  localStorage.removeItem(CORE_STORE);
   renderMemList();
 };
 
@@ -1626,6 +1697,11 @@ async function start() {
     try { await ghPull(); } catch(e) {}
   }
   try { memFacts = JSON.parse(localStorage.getItem(FACTS_STORE) || '[]'); } catch(e) { memFacts = []; }
+  try {
+    const raw = localStorage.getItem(CORE_STORE);
+    coreMem = raw ? JSON.parse(raw) : CORE_SEED.slice();
+    if (!raw) localStorage.setItem(CORE_STORE, JSON.stringify(coreMem));
+  } catch(e) { coreMem = CORE_SEED.slice(); }
   chatSummary = localStorage.getItem(SUM_STORE) || '';
   try {
     const md = JSON.parse(localStorage.getItem(MOOD_STORE) || '{}');
