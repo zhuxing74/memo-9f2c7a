@@ -319,7 +319,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v47</div>
+    <div class="status" id="ver">版本 v48</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1131,6 +1131,15 @@ async function synthesizeVoice(text) {
       body: JSON.stringify({ text, speaker })
     });
     if (!r.ok) throw new Error('豆包 ' + r.status);
+    const ct = r.headers.get('content-type') || '';
+    if (ct.includes('application/json')) {
+      const j = await r.json();
+      if (!j.audio) throw new Error(j.error || 'no audio');
+      const bin = atob(j.audio);
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return new Blob([u8], { type: j.mime || 'audio/mpeg' });
+    }
     return await r.blob();
   }
   const key = localStorage.getItem(ASR_KEY);
