@@ -1,4 +1,4 @@
-const CACHE = 'eira-app-v37';
+const CACHE = 'eira-app-v38';
 const ROOT = new URL('./', self.location.href).href;
 const ASSETS = [
   ROOT,
@@ -8,7 +8,8 @@ const ASSETS = [
   ROOT + 'voice.enc?v=1',
   ROOT + 'stickers.json',
   ROOT + 'manifest.webmanifest',
-  ROOT + 'icon.jpg'
+  ROOT + 'icon.jpg',
+  ROOT + 'my_avatar.jpg'
 ];
 
 self.addEventListener('install', e => {

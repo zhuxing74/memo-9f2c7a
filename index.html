@@ -34,6 +34,8 @@
   .row.me { justify-content: flex-end; }
   .avatar { width: 38px; height: 44px; border-radius: 5px; margin-right: 8px; flex: 0 0 38px;
     object-fit: cover; background: transparent; }
+  .avatar.me-avatar { width: 38px; height: 38px; border-radius: 5px; margin-right: 0; margin-left: 8px;
+    flex: 0 0 38px; object-fit: cover; background: transparent; }
   .bubble { max-width: 72%; padding: 9px 12px; border-radius: 6px; font-size: 15.5px; line-height: 1.45;
     word-break: break-word; white-space: pre-wrap; position: relative; }
   .row.eira .bubble { background: #fff; }
@@ -252,7 +254,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v37</div>
+    <div class="status" id="ver">版本 v38</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -387,6 +389,13 @@ function timeSep(t) {
   el.textContent = (sameDay ? '' : (d.getMonth()+1) + '月' + d.getDate() + '日 ') + fmt(t);
   chat.appendChild(el);
 }
+function meAvatarEl() {
+  const im = document.createElement('img');
+  im.className = 'avatar me-avatar';
+  im.src = './my_avatar.jpg';
+  im.alt = '';
+  return im;
+}
 function addMsg(who, text, ts, m) {
   ts = ts || now();
   if (ts - lastTs > 300) timeSep(ts);
@@ -412,6 +421,7 @@ function addMsg(who, text, ts, m) {
     card.appendChild(t); card.appendChild(l);
     card.onclick = () => window.open(m.douyin.url, '_blank');
     row.appendChild(card);
+    if (who !== 'eira') row.appendChild(meAvatarEl());
     chat.appendChild(row);
     chat.scrollTop = chat.scrollHeight;
     if (who === 'eira') notifyEira(t.textContent);
@@ -424,6 +434,7 @@ function addMsg(who, text, ts, m) {
   t.className = 'btext'; t.textContent = text;
   b.appendChild(t);
   row.appendChild(b);
+  if (who !== 'eira') row.appendChild(meAvatarEl());
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
   if (who === 'eira') notifyEira(text);
@@ -532,6 +543,7 @@ function addSticker(who, file, ts, m) {
   im.className = 'sticker'; im.src = stickerUrl(file); im.alt = '';
   box.appendChild(im);
   row.appendChild(box);
+  if (who !== 'eira') row.appendChild(meAvatarEl());
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
   if (who === 'eira') notifyEira('[表情]');
@@ -640,6 +652,7 @@ function addMedia(who, m) {
   else { el.alt = ''; el.style.cursor = 'pointer'; }
   wrap.appendChild(el);
   row.appendChild(wrap);
+  if (who !== 'eira') row.appendChild(meAvatarEl());
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
   mediaSrc(m).then(src => {
@@ -691,6 +704,7 @@ function addAudio(who, m) {
     box.appendChild(vt);
   }
   row.appendChild(box);
+  if (who !== 'eira') row.appendChild(meAvatarEl());
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
   if (who === 'eira') notifyEira(m.asr || '[语音]');
