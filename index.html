@@ -236,7 +236,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v31</div>
+    <div class="status" id="ver">版本 v32</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -293,6 +293,7 @@ let memFacts = [];
 let userMsgCount = 0;
 let moodScore = 0, moodReason = '', moodTs = 0;
 const MOOD_STORE = 'eira_mood_v1';
+let awaitingReply = false, awaitingTs = 0;
 let chatSummary = '';
 let summarizing = false;
 const SUM_STORE = 'eira_summary_v1';
@@ -409,6 +410,11 @@ function moodFromReply(t) {
   if (/(烦|无语|服了|生气|随便你|没必要)/.test(t)) bumpMood(-1, '有点不爽');
   else if (/(哈哈|笑死|窝趣|爱你|宝宝|开心)/.test(t)) bumpMood(1, '聊得开心');
 }
+function clearAwaiting() {
+  if (!awaitingReply) return;
+  awaitingReply = false;
+  localStorage.removeItem('eira_awaiting');
+}
 function asksForPhoto(t) {
   return /(发|来|看|要|给).{0,5}(照片|自拍|图片|图)|看看你|你长啥样|自拍/.test(t || '');
 }
@@ -486,6 +492,7 @@ function buildStickerGrid() {
   }
 }
 function sendSticker(file) {
+  clearAwaiting();
   const m = { who: 'me', type: 'sticker', src: file, ts: now() };
   if (pendingQuote) { m.quote = pendingQuote; clearQuote(); }
   history.push(m);
@@ -660,6 +667,7 @@ async function audioDuration(blob) {
 }
 async function sendAudioBlob(blob) {
   if (!skill) return;
+  clearAwaiting();
   const wasBusy = busy;
   if (!wasBusy) showTyping();
   const dur = await audioDuration(blob);
@@ -916,7 +924,7 @@ async function extractFacts() {
     for (const l of lines) {
       if (l.length <= 60 && !memFacts.includes(l)) { memFacts.push(l); changed = true; }
     }
-    memFacts = memFacts.slice(-30);
+    memFacts = memFacts.slice(-40);
     if (changed) localStorage.setItem(FACTS_STORE, JSON.stringify(memFacts));
   } catch(e) {}
 }
@@ -941,6 +949,7 @@ async function transcribeAudio(blob) {
 
 async function sendMediaFile(file) {
   if (!file || !skill) return;
+  clearAwaiting();
   const isVideo = (file.type || '').startsWith('video');
   if (isVideo && file.size > 80 * 1024 * 1024) { addSys('视频太大，选 80MB 以内的'); return; }
   if (!isVideo && file.size > 25 * 1024 * 1024) { addSys('图片太大，换一张'); return; }
@@ -1267,18 +1276,14 @@ function scheduleForDay(offset) {
     .map(c => c.s + '-' + c.e + ' ' + c.n + (c.l ? '@' + c.l : '')).join('；') || '没课';
   return (offset === 0 ? '今天' : '明天') + '（第' + weekNo + '周 周' + ['日', '一', '二', '三', '四', '五', '六'][day] + '）：她 ' + fmt(hers) + '；他 ' + fmt(his) + '。';
 }
-function systemPrompt(userText) {
+function systemPrompt() {
   let extra = '';
   if (assetCounts.image || assetCounts.video || assetCounts.audio) {
     extra = '\n\n你手机里有 ' + assetCounts.image + ' 张自己的照片、' + assetCounts.video + ' 段视频、' + assetCounts.audio + ' 段语音素材，可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]。';
   }
   const memText = memFacts.length ? '\n\n【你记得的关于他的事】\n' + memFacts.map(x => '- ' + x).join('\n') : '';
   const sumText = chatSummary ? '\n\n【更早的聊天摘要】\n' + chatSummary : '';
-  let schedText = '';
-  if (userText && /(课表|有什么课|有课吗|明天.{0,4}课|今天.{0,4}课|几点的课)/.test(userText)) {
-    schedText = '\n\n' + scheduleForDay(0) + scheduleForDay(1);
-  }
-  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + schedText + sumText + memText + extra;
+  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + sumText + memText + extra;
 }
 
 async function send() {
@@ -1286,6 +1291,7 @@ async function send() {
   if (!text) return;
   if (!skill) return;
   if (!localStorage.getItem(KEY_STORE)) { openSettings(); return; }
+  clearAwaiting();
   txt.value = ''; sendBtn.classList.remove('show');
   const m = { who:'me', text, ts: now() };
   if (pendingQuote) { m.quote = pendingQuote; clearQuote(); }
@@ -1293,7 +1299,7 @@ async function send() {
   if (asksForPhoto(text)) photoRequested = true;
   moodFromText(text);
   userMsgCount++;
-  if (userMsgCount % 12 === 0) setTimeout(extractFacts, 1500);
+  if (userMsgCount % 8 === 0) setTimeout(extractFacts, 1500);
   if (busy) { pendingReply = true; return; }
   await replyOnce();
 }
@@ -1305,9 +1311,8 @@ async function replyOnce() {
   photoSentThisReply = false;
   showTyping();
   try {
-    const lastUser = history.filter(m => m.who === 'me' && m.text).slice(-1)[0];
-    const msgs = [{ role:'system', content: systemPrompt(lastUser ? lastUser.text : '') }];
-    history.slice(-12).forEach(m => msgs.push({ role: m.who === 'eira' ? 'assistant' : 'user', content: ctxOf(m) }));
+    const msgs = [{ role:'system', content: systemPrompt() }];
+    history.slice(-16).forEach(m => msgs.push({ role: m.who === 'eira' ? 'assistant' : 'user', content: ctxOf(m) }));
     let reply = await callDS(msgs);
     const hc = currentClassFor('hers');
     if (hc && /(图书馆|宿舍里|在床上|躺着|睡觉)/.test(reply)) {
@@ -1369,6 +1374,11 @@ function scheduleProactive() {
 async function proactive() {
   if (document.hidden || busy) { scheduleProactive(); return; }
   if (!localStorage.getItem(KEY_STORE)) { scheduleProactive(); return; }
+  if (awaitingReply) {
+    if (Date.now() - awaitingTs < 12 * 3600000) { scheduleProactive(); return; }
+    awaitingReply = false;
+    localStorage.removeItem('eira_awaiting');
+  }
   const hh = new Date().getHours();
   if (hh < 8 || hh >= 24) { scheduleProactive(); return; }
   if (proactiveState() >= 12) { scheduleProactive(); return; }
@@ -1397,12 +1407,18 @@ async function proactive() {
       '3）问他在干嘛/下课没/吃饭没；\n' +
       '4）偶尔单独一行发 [照片]（如果你有素材）。\n' +
       '必须符合当前时间、周数和课表：他在上课就别问“在干嘛”问得太蠢；深夜就是宿舍、洗漱、困。不要重复她最近说过的话（最近说过：' + (recentEira || '无') + '）。只输出消息内容，每条一行。';
-    const reply = await callDS([{ role:'system', content: systemPrompt('') }, { role:'user', content: prompt }]);
+    const reply = await callDS([{ role:'system', content: systemPrompt() }, { role:'user', content: prompt }]);
     hideTyping();
     const parts = reply.split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
     for (let i = 0; i < parts.length; i++) {
       if (i) await sleep(900 + Math.random() * 900);
       await processReplyPart(parts[i]);
+    }
+    if (parts.length) {
+      awaitingReply = true;
+      awaitingTs = Date.now();
+      localStorage.setItem('eira_awaiting', '1');
+      localStorage.setItem('eira_awaiting_ts', String(awaitingTs));
     }
     noteProactive();
   } catch(e) { hideTyping(); }
@@ -1559,7 +1575,7 @@ async function decryptFile(url, pw) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function decryptPersona(pw) {
-  const d = await decryptFile('./persona.enc?v=31', pw);
+  const d = await decryptFile('./persona.enc?v=32', pw);
   return d.skill || '';
 }
 async function loadSchedule(pw) {
@@ -1584,6 +1600,12 @@ async function start() {
       if (hrs > 2) moodScore = Math.round(moodScore * Math.max(0, 1 - hrs / 6));
     }
   } catch(e) {}
+  awaitingReply = localStorage.getItem('eira_awaiting') === '1';
+  awaitingTs = parseInt(localStorage.getItem('eira_awaiting_ts') || '0', 10) || 0;
+  if (awaitingReply && Date.now() - awaitingTs > 12 * 3600000) {
+    awaitingReply = false;
+    localStorage.removeItem('eira_awaiting');
+  }
   try {
     const rs = await fetch('./stickers.json', { cache: 'force-cache' });
     stickerManifest = await rs.json();
