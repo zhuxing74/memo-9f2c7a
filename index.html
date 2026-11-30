@@ -321,7 +321,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v51</div>
+    <div class="status" id="ver">版本 v52</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1147,24 +1147,32 @@ async function synthesizeVoice(text) {
   }
   const key = localStorage.getItem(ASR_KEY);
   if (!key || !voiceSample || !text) return null;
-  const mk = audio => ({
-    model: localStorage.getItem('eira_tts_model') || 'FunAudioLLM/CosyVoice2-0.5B',
-    input: text,
-    references: [{ audio, text: voiceSample.text }],
-    response_format: 'mp3',
-    sample_rate: 44100,
-    speed: 0.95
-  });
-  const tries = [
-    'data:' + voiceSample.mime + ';base64,' + voiceSample.audio,
-    voiceSample.audio
+  const mk = (audio, withText) => {
+    const ref = { audio };
+    if (withText) ref.text = voiceSample.text;
+    return {
+      model: localStorage.getItem('eira_tts_model') || 'FunAudioLLM/CosyVoice2-0.5B',
+      input: text,
+      references: [ref],
+      response_format: 'mp3',
+      sample_rate: 44100,
+      speed: 0.95
+    };
+  };
+  const dataUri = 'data:' + voiceSample.mime + ';base64,' + voiceSample.audio;
+  const variants = [
+    { audio: dataUri, text: true },
+    { audio: voiceSample.audio, text: true },
+    { audio: dataUri, text: false },
+    { audio: voiceSample.audio, text: false }
   ];
   let last = '';
-  for (const audio of tries) {
+  for (const v of variants) {
+    const audio = v.audio;
     const r = await fetch('https://api.siliconflow.cn/v1/audio/speech', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-      body: JSON.stringify(mk(audio))
+      body: JSON.stringify(mk(audio, v.text))
     });
     if (r.ok) return await r.blob();
     let t = '';
