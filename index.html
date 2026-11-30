@@ -87,6 +87,7 @@
   .sheet input[type=file] { height: auto; padding: 10px 8px; font-size: 13px; color: #555; background: #fafafa; }
   .maplink { display: block; text-align: center; padding: 12px; margin: 8px 0; border-radius: 8px;
     background: #07c160; color: #fff; text-decoration: none; font-size: 15px; }
+  .mapframe { width: 100%; height: 220px; border: 0; border-radius: 8px; background: #eee; display: block; margin-bottom: 8px; }
 </style>
 </head>
 <body>
@@ -162,7 +163,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v16</div>
+    <div class="status" id="ver">版本 v17</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -171,6 +172,7 @@
   <div class="sheet">
     <h2>金川校区 · 呼和浩特</h2>
     <p>内蒙古工业大学金川校区，呼和浩特市金川开发区。手机上点下面用地图 App 打开。</p>
+    <iframe class="mapframe" src="https://www.openstreetmap.org/export/embed.html?bbox=111.5280%2C40.7770%2C111.5600%2C40.7970&amp;layer=mapnik&amp;marker=40.7875%2C111.5440" loading="lazy"></iframe>
     <a class="maplink" href="https://uri.amap.com/search?keyword=%E5%86%85%E8%92%99%E5%8F%A4%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6%E9%87%91%E5%B7%9D%E6%A0%A1%E5%8C%BA&amp;city=%E5%91%BC%E5%92%8C%E6%B5%A9%E7%89%B9" target="_blank" rel="noopener">在高德地图打开</a>
     <a class="maplink" href="https://map.baidu.com/search/%E5%86%85%E8%92%99%E5%8F%A4%E5%B7%A5%E4%B8%9A%E5%A4%A7%E5%AD%A6%E9%87%91%E5%B7%9D%E6%A0%A1%E5%8C%BA" target="_blank" rel="noopener">在百度地图打开</a>
     <button class="ghost" id="closeMap">关闭</button>
@@ -887,7 +889,7 @@ $('#clearAssets').onclick = clearAssets;
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 async function decryptPersona(pw) {
-  const r = await fetch('./persona.enc?v=16', { cache: 'no-cache' });
+  const r = await fetch('./persona.enc?v=17', { cache: 'no-cache' });
   if (!r.ok) throw new Error('persona missing');
   const enc = await r.json();
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
