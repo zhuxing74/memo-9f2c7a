@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v65</div>
+    <div class="status" id="ver">版本 v66</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -380,7 +380,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
 
 const MODE_TEXT = '【恋爱中】现在是 2026 年 10 月，你们正在谈恋爱，关系很好。你只知道 2026 年 10 月及以前发生的事，不知道未来会发生什么；不要提分开、分手、离开、删除，也不要暗示。你叫他宝宝/乖娃/修勾，会撒娇、会逗他、会深夜陪他。但保持你的棱角，不要变成无条件温柔的恋爱脑。';
-const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。他发的照片/视频你会看到内容描述（消息里写着“他发了一张图片/一段视频，内容：……”），像真的看到一样自然回应，不要复述描述。严格按【当前时间】判断她现在在干什么，不要中午说早八、下午说刚起床。真实感：你不是每句都秒回、都热情；上课/忙的时候回复更短，偶尔只回“？”“哦”“行”；不要反复用同一个口头禅或同一个话题。回复用自然标点：问句用“？”，情绪强的地方用“！”，停顿用“……”；不要整句一个标点都没有。前后必须一致：不能否认自己刚说过的话；如果前面说了在宿舍，后面就还在宿舍，除非明确说“我刚出门”。你也可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]（他让你发、聊到自拍/照片、或者你心情好想发的时候；不要频繁，一次最多一个），不要解释这个标记。他发抖音分享/链接时，用你自己的性格和主观想法评价，像刷到视频随口吐槽或夸；可以提“评论区”，但不要编造具体评论内容；只有链接没标题就直说打不开、问他视频讲啥。';
+const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。他发的照片/视频你会看到内容描述（消息里写着“他发了一张图片/一段视频，内容：……”），像真的看到一样自然回应，不要复述描述。严格按【当前时间】判断她现在在干什么，不要中午说早八、下午说刚起床。真实感：你不是每句都秒回、都热情；上课/忙的时候回复更短，偶尔只回“？”“哦”“行”；不要反复用同一个口头禅或同一个话题。回复用自然标点：问句用“？”，情绪强的地方用“！”，停顿用“……”；不要整句一个标点都没有。前后必须一致：不能否认自己刚说过的话；如果前面说了在宿舍，后面就还在宿舍，除非明确说“我刚出门”。不要写“你发了一段语音，说的是”“他发了一段语音”这类旁白。你也可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]（他让你发、聊到自拍/照片、或者你心情好想发的时候；不要频繁，一次最多一个），不要解释这个标记。他发抖音分享/链接时，用你自己的性格和主观想法评价，像刷到视频随口吐槽或夸；可以提“评论区”，但不要编造具体评论内容；只有链接没标题就直说打不开、问他视频讲啥。';
 
 let skill = '';
 let scheduleData = null;
@@ -541,6 +541,14 @@ function renderCall(m, push) {
 }
 function addCallRecord(text) {
   renderCall({ who: 'me', type: 'call', text, ts: now() }, true);
+}
+function cleanAsr(t) {
+  return String(t || '')
+    .replace(/^\[(你|他)发了一段语音(，说的是：|：)?/, '')
+    .replace(/\]$/, '')
+    .replace(/\[(你|他)发了一段语音(，说的是：|：)?/g, '')
+    .replace(/\]/g, '')
+    .trim();
 }
 function meAvatarEl() {
   const im = document.createElement('img');
@@ -853,7 +861,7 @@ function addAudio(who, m) {
   if (m.asr) {
     const vt = document.createElement('div');
     vt.className = 'vtext';
-    vt.textContent = m.asr;
+    vt.textContent = cleanAsr(m.asr);
     box.appendChild(vt);
   }
   row.appendChild(box);
@@ -1280,7 +1288,7 @@ async function sendEiraVoice(blob, text) {
   const mid = 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
   try { await idbPut('media', mid, { blob, kind: 'audio', dur }); } catch(e) {}
   const m = { who: 'eira', type: 'audio', mid, dur, ts: now() };
-  if (text) m.asr = text;
+  if (text) m.asr = cleanAsr(text);
   history.push(m);
   saveHistory();
   addAudio('eira', m);
