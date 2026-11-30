@@ -1,4 +1,4 @@
-const CACHE = 'eira-app-v32';
+const CACHE = 'eira-app-v33';
 const ROOT = new URL('./', self.location.href).href;
 const ASSETS = [
   ROOT,
@@ -23,6 +23,16 @@ self.addEventListener('activate', e => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+      for (const c of cs) { if ('focus' in c) return c.focus(); }
+      return self.clients.openWindow(self.registration.scope);
+    })
   );
 });
 

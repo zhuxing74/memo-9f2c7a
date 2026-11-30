@@ -199,6 +199,11 @@
     <input id="keyInput" type="password" placeholder="sk-..." autocomplete="off">
     <button id="saveKey">保存 Key</button>
 
+    <h3>消息通知</h3>
+    <p>她主动发消息时弹浏览器通知。需要允许通知；浏览器要一直开着（手机锁屏时可能延迟）。</p>
+    <button class="ghost" id="notifyBtn">开启通知 / 检查权限</button>
+    <div class="status" id="notifyStatus"></div>
+
     <h3>看图 Key（可选）</h3>
     <p>填阿里云百炼「通义千问 VL」的 key，她就能看到你发的照片/视频画面并评论（有免费额度）。不填也能发，只是她看不见内容。只存在你手机本地。</p>
     <input id="vlKey" type="password" placeholder="sk-..." autocomplete="off">
@@ -236,7 +241,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v32</div>
+    <div class="status" id="ver">版本 v33</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -275,6 +280,7 @@ const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 E
 
 let skill = '';
 let scheduleData = null;
+let rendering = false;
 let history = [];
 let busy = false;
 let pendingReply = false;
@@ -379,6 +385,7 @@ function addMsg(who, text, ts, m) {
   row.appendChild(b);
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
+  if (who === 'eira') notifyEira(text);
 }
 function addSys(text) {
   const el = document.createElement('div');
@@ -477,6 +484,7 @@ function addSticker(who, file, ts, m) {
   row.appendChild(box);
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
+  if (who === 'eira') notifyEira('[表情]');
 }
 function buildStickerGrid() {
   const grid = document.getElementById('stickerGrid');
@@ -596,6 +604,7 @@ function addMedia(who, m) {
     el.src = src;
     if (m.type === 'image') el.onclick = () => window.open(src, '_blank');
   });
+  if (who === 'eira') notifyEira(m.type === 'video' ? '[视频]' : '[图片]');
 }
 
 let currentVoice = null;
@@ -634,6 +643,7 @@ function addAudio(who, m) {
   row.appendChild(box);
   chat.appendChild(row);
   chat.scrollTop = chat.scrollHeight;
+  if (who === 'eira') notifyEira(m.asr || '[语音]');
 }
 async function playVoice(m, el) {
   const src = await mediaSrc(m);
@@ -1222,6 +1232,7 @@ async function importHistoryFile(file) {
   addSys('已导入 ' + arr.length + ' 条记录');
 }
 function renderAll() {
+  rendering = true;
   chat.innerHTML = ''; lastTs = 0;
   history.forEach(m => {
     if (m.type === 'sticker') addSticker(m.who, m.src, m.ts, m);
@@ -1230,6 +1241,20 @@ function renderAll() {
     else addMsg(m.who, m.text, m.ts, m);
   });
   chat.scrollTop = chat.scrollHeight;
+  rendering = false;
+}
+async function notifyEira(body) {
+  if (!document.hidden || rendering) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const opts = { body: String(body || '').slice(0, 80), icon: './icon.jpg', badge: './icon.jpg', tag: 'eira-msg', renotify: true };
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification('Eira', opts);
+    } else {
+      new Notification('Eira', opts);
+    }
+  } catch(e) {}
 }
 function showTyping() {
   if (typingEl) return;
@@ -1431,6 +1456,9 @@ function openSettings() {
   $('#keyInput').value = localStorage.getItem(KEY_STORE) || '';
   $('#vlKey').value = localStorage.getItem(VL_KEY) || '';
   $('#asrKey').value = localStorage.getItem(ASR_KEY) || '';
+  $('#notifyStatus').textContent = ('Notification' in window)
+    ? (Notification.permission === 'granted' ? '已开启' : Notification.permission === 'denied' ? '已被拒绝，去浏览器设置里改' : '未开启')
+    : '这个浏览器不支持通知';
   $('#ghToken').value = localStorage.getItem(GH_TOKEN) || '';
   $('#gistId').value = localStorage.getItem(GH_GIST) || '';
   updateAssetStatus();
@@ -1439,6 +1467,13 @@ function openSettings() {
 }
 function closeSettings() { $('#settings').classList.remove('show'); }
 
+$('#notifyBtn').onclick = async () => {
+  const st = $('#notifyStatus');
+  if (!('Notification' in window)) { st.textContent = '这个浏览器不支持通知'; return; }
+  if (Notification.permission === 'granted') { st.textContent = '已开启'; return; }
+  const p = await Notification.requestPermission();
+  st.textContent = p === 'granted' ? '已开启' : '未允许，请在浏览器设置里允许通知';
+};
 $('#saveKey').onclick = () => {
   const v = $('#keyInput').value.trim();
   if (!v) return;
