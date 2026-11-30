@@ -96,6 +96,13 @@
   .voice.playing { opacity: .65; }
   .vbars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
   .vbars i { width: 2px; background: #333; border-radius: 1px; display: block; }
+  #micBtn { touch-action: none; -webkit-user-select: none; user-select: none; }
+  .recbar { position: fixed; left: 50%; bottom: calc(82px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: rgba(0,0,0,.75); color: #fff; border-radius: 22px; padding: 10px 16px; display: none;
+    align-items: center; gap: 8px; z-index: 45; font-size: 13px; white-space: nowrap; }
+  .recbar.show { display: flex; }
+  .recbar.cancel { background: rgba(200,40,40,.9); }
+  .recbar .recdot { width: 8px; height: 8px; border-radius: 50%; background: #ff4d4f; animation: blink 1s infinite; }
 </style>
 </head>
 <body>
@@ -117,11 +124,14 @@
   <footer>
     <div class="ic" id="mediaBtn">＋</div>
     <input id="txt" placeholder="" autocomplete="off">
+    <div class="ic" id="micBtn">🎙</div>
     <div class="ic" id="stickerBtn">☺</div>
     <button id="send">发送</button>
   </footer>
   <input id="mediaFile" type="file" accept="image/*,video/*" style="display:none">
   <input id="audioFile" type="file" accept="audio/*" style="display:none">
+
+<div class="recbar" id="recBar"><span class="recdot"></span><span id="recTime">0:00</span><span id="recHint">松开发送 · 上滑取消</span></div>
 
 <div class="modal" id="sendSheet">
   <div class="sheet">
@@ -161,6 +171,12 @@
     <button id="saveVl">保存看图 Key</button>
     <div class="status" id="vlStatus"></div>
 
+    <h3>语音转文字 Key（可选）</h3>
+    <p>填硅基流动（SiliconFlow）的 key，你发语音时她会知道你说的是什么。不填也能发语音，只是她不知道内容。只存在你手机本地。</p>
+    <input id="asrKey" type="password" placeholder="sk-..." autocomplete="off">
+    <button id="saveAsr">保存语音 Key</button>
+    <div class="status" id="asrStatus"></div>
+
     <h3>她的照片 / 视频 / 语音素材（可选）</h3>
     <p>选一些她的照片、视频或语音。只存在你手机本地，不会上传，导出聊天记录也不包含这些文件。她聊天时会随机发。</p>
     <input id="assetFile" type="file" accept="image/*,video/*,audio/*" multiple>
@@ -181,7 +197,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v18</div>
+    <div class="status" id="ver">版本 v19</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -208,6 +224,9 @@ const PW_STORE = 'eira_pw';
 const VL_KEY = 'eira_vl_key';
 const VL_MODEL = 'eira_vl_model';
 const VL_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
+const ASR_KEY = 'eira_asr_key';
+const ASR_MODEL = 'eira_asr_model';
+const ASR_URL = 'https://api.siliconflow.cn/v1/audio/transcriptions';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
 
@@ -467,21 +486,117 @@ async function audioDuration(blob) {
   } catch(e) { return 0; }
   finally { URL.revokeObjectURL(url); }
 }
-async function sendAudioFile(file) {
-  if (!file || !skill) return;
-  if (file.size > 30 * 1024 * 1024) { addSys('语音文件太大，选 30MB 以内的'); return; }
+async function sendAudioBlob(blob) {
+  if (!skill) return;
   const wasBusy = busy;
   if (!wasBusy) showTyping();
-  const dur = await audioDuration(file);
+  const dur = await audioDuration(blob);
   const mid = 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
-  try { await idbPut('media', mid, { blob: file, kind: 'audio', dur }); } catch(e) {}
+  try { await idbPut('media', mid, { blob, kind: 'audio', dur }); } catch(e) {}
+  let asr = '';
+  try { asr = await transcribeAudio(blob); } catch(e) {}
   const m = { who: 'me', type: 'audio', mid, dur, ts: now() };
+  if (asr) m.asr = asr;
   history.push(m);
   saveHistory();
   if (!wasBusy) hideTyping();
   addAudio('me', m);
   if (busy) { pendingReply = true; }
   else { await replyOnce(); }
+}
+async function sendAudioFile(file) {
+  if (!file || !skill) return;
+  if (file.size > 30 * 1024 * 1024) { addSys('语音文件太大，选 30MB 以内的'); return; }
+  await sendAudioBlob(file);
+}
+
+let rec = null, recPending = false, recWantStop = false;
+function setRecBar(show) {
+  const b = document.getElementById('recBar');
+  b.classList.toggle('show', show);
+  if (!show) {
+    b.classList.remove('cancel');
+    document.getElementById('recHint').textContent = '松开发送 · 上滑取消';
+  }
+}
+function recTick() {
+  if (!rec) return;
+  const s = Math.floor((Date.now() - rec.start) / 1000);
+  document.getElementById('recTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+async function startRec(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  if (rec || recPending) return;
+  recPending = true;
+  recWantStop = false;
+  const onPendingUp = () => { recWantStop = true; };
+  document.addEventListener('pointerup', onPendingUp, { once: true });
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    recPending = false;
+    addSys('麦克风打不开，检查一下权限');
+    return;
+  }
+  recPending = false;
+  if (recWantStop) { stream.getTracks().forEach(t => t.stop()); return; }
+  if (!window.MediaRecorder) { stream.getTracks().forEach(t => t.stop()); addSys('这个浏览器不支持录音'); return; }
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+  let mime = '';
+  for (const t of types) { if (MediaRecorder.isTypeSupported(t)) { mime = t; break; } }
+  let mr;
+  try { mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
+  catch (err) { stream.getTracks().forEach(t => t.stop()); addSys('录音启动失败'); return; }
+  rec = { mr, chunks: [], start: Date.now(), canceled: false, stream, startY: (e && e.clientY) || 0, timer: null };
+  mr.ondataavailable = ev => { if (ev.data && ev.data.size && rec) rec.chunks.push(ev.data); };
+  mr.onstop = () => finishRec();
+  mr.start();
+  rec.timer = setInterval(recTick, 200);
+  setRecBar(true);
+  document.addEventListener('pointerup', endRec, { once: true });
+  document.addEventListener('pointercancel', cancelRec, { once: true });
+  document.addEventListener('pointermove', onRecMove);
+}
+function onRecMove(e) {
+  if (!rec) return;
+  const bar = document.getElementById('recBar');
+  if (rec.startY - e.clientY > 50) {
+    rec.canceled = true; bar.classList.add('cancel');
+    document.getElementById('recHint').textContent = '松开取消';
+  } else {
+    rec.canceled = false; bar.classList.remove('cancel');
+    document.getElementById('recHint').textContent = '松开发送 · 上滑取消';
+  }
+}
+function endRec() {
+  if (!rec) return;
+  if (rec.canceled) { rec.mr.stop(); return; }
+  if (Date.now() - rec.start < 800) {
+    rec.canceled = true;
+    rec.mr.stop();
+    addSys('说话时间太短');
+    return;
+  }
+  rec.mr.stop();
+}
+function cancelRec() {
+  if (!rec) return;
+  rec.canceled = true;
+  rec.mr.stop();
+}
+async function finishRec() {
+  const r = rec;
+  rec = null;
+  if (!r) return;
+  clearInterval(r.timer);
+  document.removeEventListener('pointermove', onRecMove);
+  setRecBar(false);
+  try { r.stream.getTracks().forEach(t => t.stop()); } catch(e) {}
+  if (r.canceled) return;
+  const blob = new Blob(r.chunks, { type: r.mr.mimeType || 'audio/webm' });
+  if (!blob.size) return;
+  await sendAudioBlob(blob);
 }
 
 async function compressImage(file, maxDim = 1280, quality = 0.82) {
@@ -546,6 +661,24 @@ async function describeVisual(dataUrl, kind) {
   const d = await r.json();
   const c = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
   return typeof c === 'string' ? c.trim() : '';
+}
+
+async function transcribeAudio(blob) {
+  const key = localStorage.getItem(ASR_KEY);
+  if (!key || !blob) return '';
+  const t = blob.type || '';
+  const ext = t.includes('mp4') ? 'm4a' : t.includes('ogg') ? 'ogg' : t.includes('wav') ? 'wav' : 'webm';
+  const fd = new FormData();
+  fd.append('file', blob, 'voice.' + ext);
+  fd.append('model', localStorage.getItem(ASR_MODEL) || 'FunAudioLLM/SenseVoiceSmall');
+  const r = await fetch(ASR_URL, {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + key },
+    body: fd
+  });
+  if (!r.ok) throw new Error('ASR ' + r.status);
+  const d = await r.json();
+  return (d.text || '').trim();
 }
 
 async function sendMediaFile(file) {
@@ -677,7 +810,10 @@ function ctxOf(m) {
     return m.desc ? '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + '，内容：' + m.desc + ']'
                   : '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + ']';
   }
-  if (m.type === 'audio') return m.who === 'eira' ? '[你发了一段语音]' : '[他发了一段语音]';
+  if (m.type === 'audio') {
+    const who = m.who === 'eira' ? '你' : '他';
+    return m.asr ? '[' + who + '发了一段语音，说的是：' + m.asr + ']' : '[' + who + '发了一段语音]';
+  }
   return m.text;
 }
 async function ghCreate() {
@@ -910,6 +1046,7 @@ async function proactive() {
 function openSettings() {
   $('#keyInput').value = localStorage.getItem(KEY_STORE) || '';
   $('#vlKey').value = localStorage.getItem(VL_KEY) || '';
+  $('#asrKey').value = localStorage.getItem(ASR_KEY) || '';
   $('#ghToken').value = localStorage.getItem(GH_TOKEN) || '';
   $('#gistId').value = localStorage.getItem(GH_GIST) || '';
   updateAssetStatus();
@@ -981,11 +1118,20 @@ document.getElementById('audioFile').onchange = async e => {
   e.target.value = '';
   if (f) await sendAudioFile(f);
 };
+const micBtn = document.getElementById('micBtn');
+micBtn.addEventListener('pointerdown', startRec);
+micBtn.addEventListener('contextmenu', e => e.preventDefault());
 $('#saveVl').onclick = () => {
   const v = $('#vlKey').value.trim();
   if (v) localStorage.setItem(VL_KEY, v);
   else localStorage.removeItem(VL_KEY);
   $('#vlStatus').textContent = v ? '看图 Key 已保存' : '已清空';
+};
+$('#saveAsr').onclick = () => {
+  const v = $('#asrKey').value.trim();
+  if (v) localStorage.setItem(ASR_KEY, v);
+  else localStorage.removeItem(ASR_KEY);
+  $('#asrStatus').textContent = v ? '语音 Key 已保存' : '已清空';
 };
 $('#assetFile').onchange = async e => {
   const files = [...e.target.files];
