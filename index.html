@@ -321,7 +321,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v53</div>
+    <div class="status" id="ver">版本 v54</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1156,7 +1156,7 @@ async function synthesizeVoice(text) {
       references: [ref],
       response_format: 'mp3',
       sample_rate: 44100,
-      speed: 0.95
+      speed: 1.0
     };
   };
   const dataUri = 'data:' + voiceSample.mime + ';base64,' + voiceSample.audio;
@@ -2161,7 +2161,7 @@ async function loadSchedule(pw) {
   try { scheduleData = await decryptFile('./schedule.enc?v=1', pw); } catch(e) { scheduleData = null; }
 }
 async function loadVoice(pw) {
-  try { voiceSample = await decryptFile('./voice.enc?v=1', pw); } catch(e) { voiceSample = null; }
+  try { voiceSample = await decryptFile('./voice.enc?v=2', pw); } catch(e) { voiceSample = null; }
 }
 
 let unlocked = false;
