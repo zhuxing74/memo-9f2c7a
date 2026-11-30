@@ -176,6 +176,8 @@
   .callend-time { font-size: 13px; color: #9fb0c0; }
   .callend-btn { width: 180px; height: 44px; border: 0; border-radius: 22px;
     background: #07c160; color: #fff; font-size: 15px; margin-top: 10px; }
+  .callbubble { display: inline-flex; align-items: center; gap: 6px; }
+  .callicon { font-size: 15px; }
 </style>
 </head>
 <body>
@@ -336,7 +338,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v56</div>
+    <div class="status" id="ver">版本 v57</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -395,6 +397,7 @@ let photoRequested = false;
 let photoSentThisReply = false;
 let callActive = false, callTimer = null, callStart = 0, callMuted = false, callSpeakerOn = true, callBtOn = false;
 let callAudio = null, callRecObj = null, callChunks = [], callStream = null, callRecStart = 0, callWantStop = false;
+let callConnected = false;
 let memFacts = [];
 let coreMem = [];
 let userMsgCount = 0;
@@ -506,6 +509,31 @@ function timeSep(t) {
   const sameDay = d.toDateString() === new Date().toDateString();
   el.textContent = (sameDay ? '' : (d.getMonth()+1) + '月' + d.getDate() + '日 ') + fmt(t);
   chat.appendChild(el);
+}
+function renderCall(m, push) {
+  const ts = m.ts || now();
+  if (ts - lastTs > 300) timeSep(ts);
+  lastTs = ts;
+  const row = document.createElement('div');
+  row.className = 'row me';
+  row.__m = m;
+  const b = document.createElement('div');
+  b.className = 'bubble callbubble';
+  b.textContent = m.text;
+  const ic = document.createElement('span');
+  ic.className = 'callicon';
+  ic.textContent = '☎';
+  b.appendChild(ic);
+  row.appendChild(b);
+  chat.appendChild(row);
+  chat.scrollTop = chat.scrollHeight;
+  if (push) {
+    history.push(m);
+    saveHistory();
+  }
+}
+function addCallRecord(text) {
+  renderCall({ who: 'me', type: 'call', text, ts: now() }, true);
 }
 function meAvatarEl() {
   const im = document.createElement('img');
@@ -1430,6 +1458,8 @@ function ctxOf(m) {
     base = m.asr ? '[' + who + '发了一段语音，说的是：' + m.asr + ']' : '[' + who + '发了一段语音]';
   } else if (m.douyin) {
     base = '[他分享了一个抖音视频' + (m.douyin.title ? '，标题/文案：' + m.douyin.title : '（只有链接，没有标题）') + ']';
+  } else if (m.type === 'call') {
+    base = '[语音通话：' + m.text + ']';
   } else base = m.text;
   if (m.quote) base = '[引用' + (m.quote.who === 'eira' ? '你的' : '他的') + '消息：' + m.quote.text + '] ' + base;
   return base;
@@ -1534,6 +1564,7 @@ function renderAll() {
     if (m.type === 'sticker') addSticker(m.who, m.src, m.ts, m);
     else if (m.type === 'image' || m.type === 'video') addMedia(m.who, m);
     else if (m.type === 'audio') addAudio(m.who, m);
+    else if (m.type === 'call') renderCall(m, false);
     else addMsg(m.who, m.text, m.ts, m);
   });
   chat.scrollTop = chat.scrollHeight;
@@ -1565,7 +1596,7 @@ function callTick() {
 function startCall() {
   if (callActive) return;
   callActive = true;
-  callMuted = false; callSpeakerOn = true; callBtOn = false;
+  callMuted = false; callSpeakerOn = true; callBtOn = false; callConnected = false;
   $('#callScreen').classList.add('show');
   $('#callStatus').textContent = '正在呼叫…';
   $('#callTime').textContent = '00:00';
@@ -1576,6 +1607,7 @@ function startCall() {
   setTimeout(() => {
     if (!callActive) return;
     $('#callStatus').textContent = '通话中';
+    callConnected = true;
     callStart = Date.now();
     clearInterval(callTimer);
     callTimer = setInterval(callTick, 500);
@@ -1596,13 +1628,14 @@ function endCall() {
   callRecObj = null; callChunks = [];
   if (callStream) { callStream.getTracks().forEach(t => t.stop()); callStream = null; }
   $('#callPTT').classList.remove('rec');
-  if (dur >= 2) {
+  if (callConnected && dur >= 1) {
     const mm = String(Math.floor(dur / 60)).padStart(2, '0');
     const ss = String(dur % 60).padStart(2, '0');
-    $('#callEndTime').textContent = '通话时长 ' + mm + ':' + ss;
-    $('#callEnd').classList.add('show');
-    $('#callEnd').dataset.dur = mm + ':' + ss;
+    addCallRecord('通话时长 ' + mm + ':' + ss);
+  } else {
+    addCallRecord('已取消');
   }
+  callConnected = false;
 }
 async function speakCall(text) {
   if (!text) return;
@@ -2017,11 +2050,7 @@ $('#settingsBtn').onclick = () => { openSettings(); $('#menu').classList.remove(
 $('#mapBtn').onclick = () => { $('#menu').classList.remove('show'); $('#mapModal').classList.add('show'); };
 $('#callBtn').onclick = () => { $('#menu').classList.remove('show'); startCall(); };
 $('#callHangup').onclick = endCall;
-$('#callEndBack').onclick = () => {
-  $('#callEnd').classList.remove('show');
-  const d = $('#callEnd').dataset.dur;
-  if (d) addSys('语音通话 ' + d);
-};
+$('#callEndBack').onclick = () => $('#callEnd').classList.remove('show');
 $('#callMute').onclick = () => {
   callMuted = !callMuted;
   $('#callMute').classList.toggle('on', callMuted);
