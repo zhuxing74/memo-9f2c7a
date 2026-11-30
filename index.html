@@ -254,7 +254,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v41</div>
+    <div class="status" id="ver">版本 v42</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -372,7 +372,9 @@ function timeContext() {
       const bc = classAt(hisList, day, mins);
       sched = '她现在' + (hc ? '正在上课：' + classText(hc) : '没课') +
               '；他现在' + (bc ? '正在上课：' + classText(bc) : '没课') + '。';
-      if (hc && /高数/.test(hc.n)) classState = '她现在在上高数，大概率在睡觉/摸鱼，没听课。';
+      const onWay = (hersList || []).some(c => c.d === day && mins >= toMin(c.e) - 20 && mins <= toMin(c.e) + 20);
+      if (onWay) classState = '她可能刚下课/快下课，正在收拾东西或路上，一般不看手机、不回消息。';
+      else if (hc && /高数/.test(hc.n)) classState = '她现在在上高数，大概率在睡觉/摸鱼，没听课。';
     }
   } catch(e) { sched = ''; }
   let state = classState;
@@ -1833,7 +1835,7 @@ async function decryptFile(url, pw) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function decryptPersona(pw) {
-  const d = await decryptFile('./persona.enc?v=39', pw);
+  const d = await decryptFile('./persona.enc?v=42', pw);
   return d.skill || '';
 }
 async function loadSchedule(pw) {
