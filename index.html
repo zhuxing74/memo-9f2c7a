@@ -299,7 +299,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v43</div>
+    <div class="status" id="ver">版本 v44</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -338,6 +338,7 @@ const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 E
 
 let skill = '';
 let scheduleData = null;
+let weatherText = '';
 let voiceSample = null;
 let rendering = false;
 const TTS_STORE = 'eira_tts';
@@ -388,6 +389,31 @@ function fmt(t) {
   const d = new Date(t * 1000);
   return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
 }
+function weatherDesc(c) {
+  if (c === 0) return '晴';
+  if (c <= 3) return '多云';
+  if (c === 45 || c === 48) return '有雾';
+  if (c >= 51 && c <= 67) return '有雨';
+  if (c >= 71 && c <= 77) return '有雪';
+  if (c >= 80 && c <= 82) return '阵雨';
+  if (c >= 95) return '雷雨';
+  return '多云';
+}
+async function loadWeather() {
+  try {
+    const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=40.7875&longitude=111.544&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FShanghai&forecast_days=1');
+    if (!r.ok) throw new Error('weather ' + r.status);
+    const d = await r.json();
+    const c = d.current || {};
+    const day = d.daily || {};
+    const lo = day.temperature_2m_min ? Math.round(day.temperature_2m_min[0]) : '?';
+    const hi = day.temperature_2m_max ? Math.round(day.temperature_2m_max[0]) : '?';
+    const pp = day.precipitation_probability_max ? day.precipitation_probability_max[0] : 0;
+    weatherText = '【今天天气】土默特左旗金川：' + weatherDesc(c.weather_code) +
+      '，现在 ' + Math.round(c.temperature_2m) + '℃，体感 ' + Math.round(c.apparent_temperature) +
+      '℃，今天 ' + lo + '~' + hi + '℃，降水概率 ' + pp + '%。';
+  } catch(e) { weatherText = ''; }
+}
 function toMin(t) {
   const a = String(t).split(':').map(Number);
   return a[0] * 60 + a[1];
@@ -420,7 +446,10 @@ function timeContext() {
       sched = '她现在' + (hc ? '正在上课：' + classText(hc) : '没课') +
               '；他现在' + (bc ? '正在上课：' + classText(bc) : '没课') + '。';
       const onWay = (hersList || []).some(c => c.d === day && mins >= toMin(c.e) - 20 && mins <= toMin(c.e) + 20);
+      const dayN = d.getDay();
+      const nightStudy = (dayN === 0 || (dayN >= 1 && dayN <= 4)) && mins >= 19 * 60 && mins <= 20 * 60 + 50;
       if (onWay) classState = '她可能刚下课/快下课，正在收拾东西或路上，一般不看手机、不回消息。';
+      else if (nightStudy) classState = '你们在晚自习（能动大楼），她可能摸鱼、看手机，回复慢。';
       else if (hc && /高数/.test(hc.n)) classState = '她现在在上高数，大概率在睡觉/摸鱼，没听课。';
     }
   } catch(e) { sched = ''; }
@@ -1652,7 +1681,8 @@ function systemPrompt(userText) {
   const ttsText = localStorage.getItem(TTS_STORE) === '1' && voiceSample
     ? '\n\n【语音模式】你的回复会被转成语音发给他，正常写文字即可，不要输出 [语音] 标记。'
     : (assetCounts.audio ? '' : '\n\n你没有语音素材，不要输出 [语音]；他要语音时就用文字回，或说发不了。');
-  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + coreText + recallText + sumText + memText + ttsText + extra;
+  const wText = weatherText ? '\n' + weatherText : '';
+  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + wText + '\n' + moodContext() + coreText + recallText + sumText + memText + ttsText + extra;
 }
 
 async function send() {
@@ -2024,7 +2054,7 @@ async function decryptFile(url, pw) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function decryptPersona(pw) {
-  const d = await decryptFile('./persona.enc?v=42', pw);
+  const d = await decryptFile('./persona.enc?v=44', pw);
   return d.skill || '';
 }
 async function loadSchedule(pw) {
@@ -2070,6 +2100,8 @@ async function start() {
   } catch(e) { stickerManifest = null; }
   renderAll();
   await updateAssetStatus();
+  loadWeather();
+  setInterval(loadWeather, 30 * 60 * 1000);
   try {
     const sp = new URLSearchParams(location.search);
     const shared = [sp.get('title'), sp.get('text'), sp.get('url')].filter(Boolean).join(' ').trim();
