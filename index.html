@@ -88,6 +88,14 @@
   .maplink { display: block; text-align: center; padding: 12px; margin: 8px 0; border-radius: 8px;
     background: #07c160; color: #fff; text-decoration: none; font-size: 15px; }
   .mapframe { width: 100%; height: 220px; border: 0; border-radius: 8px; background: #eee; display: block; margin-bottom: 8px; }
+  .voice { display: flex; align-items: center; gap: 8px; min-width: 84px; max-width: 180px;
+    padding: 10px 12px; border-radius: 6px; cursor: pointer; user-select: none; }
+  .row.me .voice { background: #95ec69; }
+  .row.eira .voice { background: #fff; }
+  .voice .vdur { font-size: 12px; color: #555; margin-left: auto; }
+  .voice.playing { opacity: .65; }
+  .vbars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+  .vbars i { width: 2px; background: #333; border-radius: 1px; display: block; }
 </style>
 </head>
 <body>
@@ -113,6 +121,16 @@
     <button id="send">发送</button>
   </footer>
   <input id="mediaFile" type="file" accept="image/*,video/*" style="display:none">
+  <input id="audioFile" type="file" accept="audio/*" style="display:none">
+
+<div class="modal" id="sendSheet">
+  <div class="sheet">
+    <h2>发送</h2>
+    <button id="pickPhoto">照片 / 视频</button>
+    <button class="ghost" id="pickAudio">语音（选音频文件）</button>
+    <button class="ghost" id="closeSend">取消</button>
+  </div>
+</div>
 </div>
 
 <div class="sticker-panel" id="stickerPanel">
@@ -143,9 +161,9 @@
     <button id="saveVl">保存看图 Key</button>
     <div class="status" id="vlStatus"></div>
 
-    <h3>她的照片 / 视频素材（可选）</h3>
-    <p>选一些她的照片或视频。只存在你手机本地，不会上传，导出聊天记录也不包含这些文件。她聊天时会随机发。</p>
-    <input id="assetFile" type="file" accept="image/*,video/*" multiple>
+    <h3>她的照片 / 视频 / 语音素材（可选）</h3>
+    <p>选一些她的照片、视频或语音。只存在你手机本地，不会上传，导出聊天记录也不包含这些文件。她聊天时会随机发。</p>
+    <input id="assetFile" type="file" accept="image/*,video/*,audio/*" multiple>
     <div class="status" id="assetStatus"></div>
     <button class="ghost" id="clearAssets">清空素材</button>
 
@@ -163,7 +181,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v17</div>
+    <div class="status" id="ver">版本 v18</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -194,7 +212,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
 
 const MODE_TEXT = '【恋爱中】现在是 2026 年 10 月，你们正在谈恋爱，关系很好。你只知道 2026 年 10 月及以前发生的事，不知道未来会发生什么；不要提分开、分手、离开、删除，也不要暗示。你叫他宝宝/乖娃/修勾，会撒娇、会逗他、会深夜陪他。但保持你的棱角，不要变成无条件温柔的恋爱脑。';
-const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。他发的照片/视频你会看到内容描述（消息里写着“他发了一张图片/一段视频，内容：……”），像真的看到一样自然回应，不要复述描述。你也可以在合适的时候单独一行发 [照片] 或 [视频]（他让你发、聊到自拍/照片、或者你心情好想发的时候；不要频繁，一次最多一个），不要解释这个标记。';
+const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。他发的照片/视频你会看到内容描述（消息里写着“他发了一张图片/一段视频，内容：……”），像真的看到一样自然回应，不要复述描述。你也可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]（他让你发、聊到自拍/照片、或者你心情好想发的时候；不要频繁，一次最多一个），不要解释这个标记。';
 
 let skill = '';
 let history = [];
@@ -396,6 +414,76 @@ function addMedia(who, m) {
   });
 }
 
+let currentVoice = null;
+function addAudio(who, m) {
+  const ts = m.ts || now();
+  if (ts - lastTs > 300) timeSep(ts);
+  lastTs = ts;
+  if (who === 'eira') lastEiraTs = ts;
+  const row = document.createElement('div');
+  row.className = 'row ' + (who === 'eira' ? 'eira' : 'me');
+  if (who === 'eira') {
+    const av = document.createElement('img');
+    av.className = 'avatar'; av.src = './icon.jpg'; av.alt = '';
+    row.appendChild(av);
+  }
+  const b = document.createElement('div');
+  b.className = 'voice';
+  const dur = Math.max(1, Math.round(m.dur || 0));
+  b.style.width = Math.min(180, 84 + Math.min(12, dur) * 8) + 'px';
+  b.innerHTML = '<span class="vbars"><i style="height:6px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:13px"></i></span><span class="vdur">' + dur + '"</span>';
+  b.onclick = () => playVoice(m, b);
+  row.appendChild(b);
+  chat.appendChild(row);
+  chat.scrollTop = chat.scrollHeight;
+}
+async function playVoice(m, el) {
+  const src = await mediaSrc(m);
+  if (!src) { addSys('这段语音在本机找不到了'); return; }
+  if (el.classList.contains('playing')) {
+    if (currentVoice) currentVoice.pause();
+    el.classList.remove('playing');
+    currentVoice = null;
+    return;
+  }
+  document.querySelectorAll('.voice.playing').forEach(x => x.classList.remove('playing'));
+  if (currentVoice) currentVoice.pause();
+  const a = new Audio(src);
+  currentVoice = a;
+  el.classList.add('playing');
+  a.onended = () => { el.classList.remove('playing'); if (currentVoice === a) currentVoice = null; };
+  a.play().catch(() => { el.classList.remove('playing'); });
+}
+async function audioDuration(blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('audio');
+  a.preload = 'metadata'; a.src = url;
+  try {
+    await new Promise((res, rej) => {
+      a.onloadedmetadata = res; a.onerror = rej;
+      setTimeout(rej, 6000);
+    });
+    return Math.round(a.duration || 0);
+  } catch(e) { return 0; }
+  finally { URL.revokeObjectURL(url); }
+}
+async function sendAudioFile(file) {
+  if (!file || !skill) return;
+  if (file.size > 30 * 1024 * 1024) { addSys('语音文件太大，选 30MB 以内的'); return; }
+  const wasBusy = busy;
+  if (!wasBusy) showTyping();
+  const dur = await audioDuration(file);
+  const mid = 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  try { await idbPut('media', mid, { blob: file, kind: 'audio', dur }); } catch(e) {}
+  const m = { who: 'me', type: 'audio', mid, dur, ts: now() };
+  history.push(m);
+  saveHistory();
+  if (!wasBusy) hideTyping();
+  addAudio('me', m);
+  if (busy) { pendingReply = true; }
+  else { await replyOnce(); }
+}
+
 async function compressImage(file, maxDim = 1280, quality = 0.82) {
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
@@ -485,26 +573,34 @@ async function sendMediaFile(file) {
   else { await replyOnce(); }
 }
 
-let assetCounts = { image: 0, video: 0 };
+let assetCounts = { image: 0, video: 0, audio: 0 };
 async function updateAssetStatus() {
   const el = document.getElementById('assetStatus');
   try {
     const pairs = await idbPairs('assets');
     assetCounts = {
       image: pairs.filter(p => p.value && p.value.kind === 'image').length,
-      video: pairs.filter(p => p.value && p.value.kind === 'video').length
+      video: pairs.filter(p => p.value && p.value.kind === 'video').length,
+      audio: pairs.filter(p => p.value && p.value.kind === 'audio').length
     };
-  } catch(e) { assetCounts = { image: 0, video: 0 }; }
-  if (el) el.textContent = '素材：' + assetCounts.image + ' 张图片，' + assetCounts.video + ' 段视频';
+  } catch(e) { assetCounts = { image: 0, video: 0, audio: 0 }; }
+  if (el) el.textContent = '素材：' + assetCounts.image + ' 张图片，' + assetCounts.video + ' 段视频，' + assetCounts.audio + ' 段语音';
 }
 async function addAssetFiles(files) {
   for (const f of files) {
-    const isVideo = (f.type || '').startsWith('video');
+    const t = f.type || '';
+    const isVideo = t.startsWith('video');
+    const isAudio = t.startsWith('audio');
     if (isVideo && f.size > 80 * 1024 * 1024) continue;
-    let blob = f;
-    try { if (!isVideo) blob = (await compressImage(f, 1600, 0.85)).blob; } catch(e) { continue; }
+    if (isAudio && f.size > 30 * 1024 * 1024) continue;
+    let blob = f, kind = isVideo ? 'video' : isAudio ? 'audio' : 'image', dur = 0;
+    if (isAudio) {
+      dur = await audioDuration(f);
+    } else if (!isVideo) {
+      try { blob = (await compressImage(f, 1600, 0.85)).blob; } catch(e) { continue; }
+    }
     const aid = 'a_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
-    try { await idbPut('assets', aid, { blob, kind: isVideo ? 'video' : 'image' }); } catch(e) {}
+    try { await idbPut('assets', aid, { blob, kind, dur }); } catch(e) {}
   }
   await updateAssetStatus();
 }
@@ -525,15 +621,17 @@ async function sendAsset(kind) {
   if (!pool.length) return false;
   const pick = pool[Math.floor(Math.random() * pool.length)];
   const m = { who: 'eira', type: kind, aid: pick.key, ts: now() };
+  if (kind === 'audio') m.dur = pick.value.dur || 0;
   history.push(m);
   saveHistory();
-  addMedia('eira', m);
+  if (kind === 'audio') addAudio('eira', m);
+  else addMedia('eira', m);
   return true;
 }
 async function processReplyPart(p) {
-  const mediaTok = p.match(/^\[(照片|图片|视频)\]\s*$/);
+  const mediaTok = p.match(/^\[(照片|图片|视频|语音)\]\s*$/);
   if (mediaTok) {
-    await sendAsset(mediaTok[1] === '视频' ? 'video' : 'image');
+    await sendAsset(mediaTok[1] === '视频' ? 'video' : mediaTok[1] === '语音' ? 'audio' : 'image');
     return;
   }
   const re = /\[表情(?::([^\]]+))?\]/g;
@@ -579,6 +677,7 @@ function ctxOf(m) {
     return m.desc ? '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + '，内容：' + m.desc + ']'
                   : '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + ']';
   }
+  if (m.type === 'audio') return m.who === 'eira' ? '[你发了一段语音]' : '[他发了一段语音]';
   return m.text;
 }
 async function ghCreate() {
@@ -679,6 +778,7 @@ function renderAll() {
   history.forEach(m => {
     if (m.type === 'sticker') addSticker(m.who, m.src, m.ts);
     else if (m.type === 'image' || m.type === 'video') addMedia(m.who, m);
+    else if (m.type === 'audio') addAudio(m.who, m);
     else addMsg(m.who, m.text, m.ts);
   });
   chat.scrollTop = chat.scrollHeight;
@@ -716,8 +816,8 @@ async function callDS(messages) {
 
 function systemPrompt() {
   let extra = '';
-  if (assetCounts.image || assetCounts.video) {
-    extra = '\n\n你手机里有 ' + assetCounts.image + ' 张自己的照片、' + assetCounts.video + ' 段视频素材，可以在合适的时候单独一行发 [照片] 或 [视频]。';
+  if (assetCounts.image || assetCounts.video || assetCounts.audio) {
+    extra = '\n\n你手机里有 ' + assetCounts.image + ' 张自己的照片、' + assetCounts.video + ' 段视频、' + assetCounts.audio + ' 段语音素材，可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]。';
   }
   return skill + '\n\n' + MODE_TEXT + RULES + extra;
 }
@@ -867,11 +967,19 @@ document.getElementById('stickerBtn').onclick = () => {
 document.getElementById('closeStickers').onclick = () => {
   document.getElementById('stickerPanel').classList.remove('show');
 };
-document.getElementById('mediaBtn').onclick = () => document.getElementById('mediaFile').click();
+document.getElementById('mediaBtn').onclick = () => document.getElementById('sendSheet').classList.add('show');
+$('#pickPhoto').onclick = () => { $('#sendSheet').classList.remove('show'); $('#mediaFile').click(); };
+$('#pickAudio').onclick = () => { $('#sendSheet').classList.remove('show'); $('#audioFile').click(); };
+$('#closeSend').onclick = () => $('#sendSheet').classList.remove('show');
 document.getElementById('mediaFile').onchange = async e => {
   const f = e.target.files[0];
   e.target.value = '';
   if (f) await sendMediaFile(f);
+};
+document.getElementById('audioFile').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (f) await sendAudioFile(f);
 };
 $('#saveVl').onclick = () => {
   const v = $('#vlKey').value.trim();
@@ -889,7 +997,7 @@ $('#clearAssets').onclick = clearAssets;
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 async function decryptPersona(pw) {
-  const r = await fetch('./persona.enc?v=17', { cache: 'no-cache' });
+  const r = await fetch('./persona.enc?v=18', { cache: 'no-cache' });
   if (!r.ok) throw new Error('persona missing');
   const enc = await r.json();
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
