@@ -285,6 +285,7 @@
       <option value="silicon">硅基流动 CosyVoice2</option>
       <option value="doubao">豆包（Worker）</option>
     </select>
+    <button class="ghost" id="swapBackend">当前后端：硅基流动（点我切换）</button>
     <input id="doubaoUrl" placeholder="https://....tencentscf.com" autocomplete="off">
     <select id="doubaoVoice" style="width:100%;height:44px;border:.5px solid #ccc;border-radius:8px;padding:0 10px;font-size:14px;background:#fff;margin-bottom:8px">
       <option value="saturn_zh_female_keainvsheng_tob">可爱女生</option>
@@ -319,7 +320,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v49</div>
+    <div class="status" id="ver">版本 v50</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1915,6 +1916,7 @@ function openSettings() {
   $('#asrKey').value = localStorage.getItem(ASR_KEY) || '';
   $('#ttsModel').value = localStorage.getItem('eira_tts_model') || 'FunAudioLLM/CosyVoice2-0.5B';
   $('#ttsBackend').value = localStorage.getItem('eira_tts_backend') || 'silicon';
+  $('#swapBackend').textContent = '当前后端：' + (ttsBackend() === 'doubao' ? '豆包' : '硅基流动') + '（点我切换）';
   $('#doubaoUrl').value = localStorage.getItem('eira_doubao_url') || '';
   $('#doubaoVoice').value = localStorage.getItem('eira_doubao_voice') || 'saturn_zh_female_keainvsheng_tob';
   $('#notifyStatus').textContent = ('Notification' in window)
@@ -2086,13 +2088,21 @@ $('#ttsModel').onchange = () => {
   localStorage.setItem('eira_tts_model', $('#ttsModel').value);
   addSys('语音模型已切换，下一条生效');
 };
+function setBackend(b) {
+  localStorage.setItem('eira_tts_backend', b);
+  $('#ttsBackend').value = b;
+  const btn = $('#swapBackend');
+  if (btn) btn.textContent = '当前后端：' + (b === 'doubao' ? '豆包' : '硅基流动') + '（点我切换）';
+  updateTtsBtn();
+}
+$('#swapBackend').onclick = () => setBackend(ttsBackend() === 'doubao' ? 'silicon' : 'doubao');
+$('#ttsBackend').onchange = () => setBackend($('#ttsBackend').value);
 $('#saveDoubao').onclick = () => {
-  localStorage.setItem('eira_tts_backend', $('#ttsBackend').value);
   const u = $('#doubaoUrl').value.trim();
   if (u) localStorage.setItem('eira_doubao_url', u);
   localStorage.setItem('eira_doubao_voice', $('#doubaoVoice').value);
+  setBackend($('#ttsBackend').value);
   $('#doubaoStatus').textContent = '豆包设置已保存';
-  updateTtsBtn();
 };
 $('#assetFile').onchange = async e => {
   const files = [...e.target.files];
