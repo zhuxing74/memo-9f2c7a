@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ededed">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Eira">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon.jpg">
+<title>Eira</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #ededed; color: #111; overflow: hidden; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  header { flex: 0 0 auto; height: calc(52px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top);
+    background: #f7f7f7; border-bottom: .5px solid #d9d9d9; display: flex; align-items: center;
+    justify-content: center; position: relative; z-index: 5; }
+  header .back { position: absolute; left: 12px; font-size: 24px; color: #111; line-height: 1; }
+  header .title { font-size: 17px; font-weight: 600; text-align: center; }
+  header .sub { font-size: 11px; color: #999; text-align: center; margin-top: 1px; height: 14px; }
+  header .menu { position: absolute; right: 14px; font-size: 20px; color: #333; }
+  #menu { position: absolute; right: 10px; top: calc(50px + env(safe-area-inset-top)); background: #fff;
+    border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.15); overflow: hidden; display: none;
+    min-width: 180px; z-index: 20; }
+  #menu.show { display: block; }
+  #menu div { padding: 12px 16px; font-size: 14px; border-bottom: .5px solid #eee; }
+  #menu div:last-child { border-bottom: 0; }
+  main { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 10px 14px; }
+  .row { display: flex; margin: 8px 0; align-items: flex-start; }
+  .row.me { justify-content: flex-end; }
+  .avatar { width: 38px; height: 44px; border-radius: 5px; margin-right: 8px; flex: 0 0 38px;
+    object-fit: cover; background: transparent; }
+  .bubble { max-width: 72%; padding: 9px 12px; border-radius: 6px; font-size: 15.5px; line-height: 1.45;
+    word-break: break-word; white-space: pre-wrap; position: relative; }
+  .row.eira .bubble { background: #fff; }
+  .row.eira .bubble::before { content: ""; position: absolute; left: -5px; top: 13px; width: 0; height: 0;
+    border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-right: 6px solid #fff; }
+  .row.me .bubble { background: #95ec69; }
+  .row.me .bubble::before { content: ""; position: absolute; right: -5px; top: 13px; width: 0; height: 0;
+    border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 6px solid #95ec69; }
+  .time { text-align: center; color: #a6a6a6; font-size: 11.5px; margin: 14px 0 6px; }
+  .sys { text-align: center; color: #999; font-size: 12px; margin: 10px 0; white-space: pre-wrap; }
+  #typing .bubble { display: flex; align-items: center; gap: 4px; padding: 12px 14px; }
+  .dot { width: 5px; height: 5px; border-radius: 50%; background: #bbb; animation: blink 1.2s infinite; }
+  .dot:nth-child(2){ animation-delay: .2s } .dot:nth-child(3){ animation-delay: .4s }
+  @keyframes blink { 0%,60%,100%{opacity:.3} 30%{opacity:1} }
+  footer { flex: 0 0 auto; background: #f7f7f7; border-top: .5px solid #d9d9d9;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; }
+  footer .ic { width: 30px; text-align: center; font-size: 22px; color: #333; flex: 0 0 30px; }
+  #txt { flex: 1 1 auto; height: 38px; border: 0; border-radius: 6px; padding: 0 10px; font-size: 16px;
+    outline: none; background: #fff; min-width: 0; }
+  #send { flex: 0 0 auto; height: 34px; padding: 0 14px; border: 0; border-radius: 5px;
+    background: #07c160; color: #fff; font-size: 14px; display: none; }
+  #send.show { display: block; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 50; display: none;
+    align-items: center; justify-content: center; padding: 22px; }
+  .modal.show { display: flex; }
+  .sheet { background: #fff; width: 100%; max-width: 420px; border-radius: 14px; padding: 18px; }
+  .sheet h2 { font-size: 16px; margin: 0 0 6px; }
+  .sheet h3 { font-size: 14px; margin: 18px 0 6px; }
+  .sheet p { font-size: 12px; color: #888; margin: 0 0 14px; line-height: 1.5; }
+  .status { font-size: 12px; color: #07c160; min-height: 16px; margin-top: 6px; white-space: pre-wrap; word-break: break-all; }
+  .sheet input { width: 100%; height: 44px; border: .5px solid #ccc; border-radius: 8px; padding: 0 12px;
+    font-size: 15px; outline: none; margin-bottom: 10px; }
+  .sheet button { width: 100%; height: 44px; border: 0; border-radius: 8px; background: #07c160;
+    color: #fff; font-size: 16px; margin-top: 4px; }
+  .sheet .ghost { background: #f2f2f2; color: #333; margin-top: 8px; }
+  .sticker { width: 120px; height: 120px; object-fit: contain; display: block; }
+  .sticker-panel { position: fixed; left: 0; right: 0; bottom: 0; background: #f7f7f7; z-index: 40;
+    border-top: .5px solid #d9d9d9; transform: translateY(100%); transition: transform .2s;
+    max-height: 46vh; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
+  .sticker-panel.show { transform: translateY(0); }
+  .sticker-head { display: flex; justify-content: space-between; padding: 10px 14px; font-size: 13px; color: #666; }
+  .sticker-grid { overflow-y: auto; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 0 8px 8px; }
+  .sticker-grid img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: 6px; }
+  #gate { z-index: 80; }
+  #gate .sheet input { margin-top: 4px; }
+  #gate .status { color: #e64340; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="back">‹</div>
+    <div>
+      <div class="title">Eira</div>
+      <div class="sub" id="sub"></div>
+    </div>
+    <div class="menu" id="menuBtn">⋯</div>
+    <div id="menu">
+      <div id="settingsBtn">设置 / API Key</div>
+      <div id="clear">清空聊天记录</div>
+    </div>
+  </header>
+  <main id="chat"></main>
+  <footer>
+    <div class="ic">◉</div>
+    <input id="txt" placeholder="" autocomplete="off">
+    <div class="ic" id="stickerBtn">☺</div>
+    <button id="send">发送</button>
+  </footer>
+</div>
+
+<div class="sticker-panel" id="stickerPanel">
+  <div class="sticker-head"><span>呆猫八条</span><span id="closeStickers">收起</span></div>
+  <div class="sticker-grid" id="stickerGrid"></div>
+</div>
+
+<div class="modal show" id="gate">
+  <div class="sheet">
+    <h2>访问密码</h2>
+    <p>输入一次，这台手机会记住；换手机或清浏览器数据后要再输一次。</p>
+    <input id="gatePass" type="password" placeholder="密码" autocomplete="off" autofocus>
+    <button id="gateBtn">进入</button>
+    <div class="status" id="gateMsg"></div>
+  </div>
+</div>
+
+<div class="modal" id="settings">
+  <div class="sheet">
+    <h2>DeepSeek API Key</h2>
+    <p>去 platform.deepseek.com 注册、充值后创建 API key（sk- 开头）。只存在你手机本地。</p>
+    <input id="keyInput" type="password" placeholder="sk-..." autocomplete="off">
+    <button id="saveKey">保存 Key</button>
+
+    <h3>GitHub 云同步（可选）</h3>
+    <p>Token 需要 gist 权限。填 Token 后点「创建/连接」，会创建一个私密 Gist，聊天记录自动同步。API key 不会上传。注意：记录以明文存在 Gist（不被搜索，但拿到链接的人能看），别外传 Gist 链接。</p>
+    <input id="ghToken" type="password" placeholder="GitHub token（ghp_...）" autocomplete="off">
+    <input id="gistId" placeholder="Gist ID（留空则新建）" autocomplete="off">
+    <button id="ghConnect">创建 / 连接</button>
+    <button class="ghost" id="ghSync">立即同步</button>
+    <div class="status" id="ghStatus"></div>
+
+    <h3>导出 / 导入</h3>
+    <button class="ghost" id="exportBtn">导出聊天记录</button>
+    <button class="ghost" id="importBtn">导入聊天记录</button>
+    <input id="importFile" type="file" accept=".json,application/json" style="display:none">
+
+    <button class="ghost" id="forceUpdate">强制更新</button>
+    <div class="status" id="ver">版本 v11</div>
+    <button class="ghost" id="closeSettings">关闭</button>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const chat = $('#chat'), txt = $('#txt'), sendBtn = $('#send'), sub = $('#sub');
+const KEY_STORE = 'eira_ds_key';
+const HIST_STORE = 'eira_history_v1';
+const GH_TOKEN = 'eira_gh_token';
+const GH_GIST = 'eira_gh_gist';
+const PW_STORE = 'eira_pw';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const now = () => Math.floor(Date.now() / 1000);
+
+const MODE_TEXT = '【恋爱中】现在是 2026 年 10 月，你们正在谈恋爱，关系很好。你只知道 2026 年 10 月及以前发生的事，不知道未来会发生什么；不要提分开、分手、离开、删除，也不要暗示。你叫他宝宝/乖娃/修勾，会撒娇、会逗他、会深夜陪他。但保持你的棱角，不要变成无条件温柔的恋爱脑。';
+const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。';
+
+let skill = '';
+let history = [];
+let busy = false;
+let pendingReply = false;
+let lastTs = 0;
+let typingEl = null;
+let idleTimer = null;
+let pushTimer = null;
+let stickerManifest = null;
+let lastSticker = '';
+let lastEiraTs = 0;
+
+function saveHistory() {
+  try { localStorage.setItem(HIST_STORE, JSON.stringify(history.slice(-300))); } catch(e) {}
+  schedulePush();
+}
+function loadHistory() {
+  try { history = JSON.parse(localStorage.getItem(HIST_STORE) || '[]'); } catch(e) { history = []; }
+}
+function fmt(t) {
+  const d = new Date(t * 1000);
+  return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+}
+function timeSep(t) {
+  const el = document.createElement('div');
+  el.className = 'time';
+  const d = new Date(t * 1000);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  el.textContent = (sameDay ? '' : (d.getMonth()+1) + '月' + d.getDate() + '日 ') + fmt(t);
+  chat.appendChild(el);
+}
+function addMsg(who, text, ts) {
+  ts = ts || now();
+  if (ts - lastTs > 300) timeSep(ts);
+  lastTs = ts;
+  if (who === 'eira') lastEiraTs = ts;
+  const row = document.createElement('div');
+  row.className = 'row ' + (who === 'eira' ? 'eira' : 'me');
+  if (who === 'eira') {
+    const img = document.createElement('img');
+    img.className = 'avatar'; img.src = './icon.jpg'; img.alt = '';
+    row.appendChild(img);
+  }
+  const b = document.createElement('div');
+  b.className = 'bubble'; b.textContent = text;
+  row.appendChild(b);
+  chat.appendChild(row);
+  chat.scrollTop = chat.scrollHeight;
+}
+function addSys(text) {
+  const el = document.createElement('div');
+  el.className = 'sys'; el.textContent = text;
+  chat.appendChild(el); chat.scrollTop = chat.scrollHeight;
+}
+function stickerUrl(file) { return './stickers_pack/' + file; }
+function pickSticker(cat) {
+  if (!stickerManifest) return null;
+  let pool = (cat && stickerManifest.cat && stickerManifest.cat[cat]) ? stickerManifest.cat[cat] : null;
+  if (!pool || !pool.length) {
+    const n = stickerManifest.count || 129;
+    pool = Array.from({ length: n }, (_, i) => 'dm_' + String(i + 1).padStart(3, '0') + '.webp');
+  }
+  let f = pool[Math.floor(Math.random() * pool.length)];
+  if (pool.length > 1 && f === lastSticker) f = pool[(pool.indexOf(f) + 1) % pool.length];
+  lastSticker = f;
+  return f;
+}
+function addSticker(who, file, ts) {
+  ts = ts || now();
+  if (ts - lastTs > 300) timeSep(ts);
+  lastTs = ts;
+  if (who === 'eira') lastEiraTs = ts;
+  const row = document.createElement('div');
+  row.className = 'row ' + (who === 'eira' ? 'eira' : 'me');
+  if (who === 'eira') {
+    const img = document.createElement('img');
+    img.className = 'avatar'; img.src = './icon.jpg'; img.alt = '';
+    row.appendChild(img);
+  }
+  const im = document.createElement('img');
+  im.className = 'sticker'; im.src = stickerUrl(file); im.alt = '';
+  row.appendChild(im);
+  chat.appendChild(row);
+  chat.scrollTop = chat.scrollHeight;
+}
+function buildStickerGrid() {
+  const grid = document.getElementById('stickerGrid');
+  if (!grid || !stickerManifest) return;
+  grid.innerHTML = '';
+  const n = stickerManifest.count || 129;
+  for (let i = 1; i <= n; i++) {
+    const f = 'dm_' + String(i).padStart(3, '0') + '.webp';
+    const im = document.createElement('img');
+    im.src = stickerUrl(f); im.loading = 'lazy'; im.alt = '';
+    im.onclick = () => sendSticker(f);
+    grid.appendChild(im);
+  }
+}
+function sendSticker(file) {
+  addSticker('me', file);
+  history.push({ who: 'me', type: 'sticker', src: file, ts: now() });
+  saveHistory();
+  document.getElementById('stickerPanel').classList.remove('show');
+}
+function processReplyPart(p) {
+  const re = /\[表情(?::([^\]]+))?\]/g;
+  let last = 0, m, any = false;
+  while ((m = re.exec(p)) !== null) {
+    any = true;
+    const before = p.slice(last, m.index).trim();
+    if (before) { addMsg('eira', before); history.push({ who:'eira', text: before, ts: now() }); }
+    const f = pickSticker(m[1] ? m[1].trim() : m[1]);
+    if (f) { addSticker('eira', f); history.push({ who:'eira', type:'sticker', src: f, ts: now() }); }
+    last = re.lastIndex;
+  }
+  const after = p.slice(last).trim();
+  if (after) { addMsg('eira', after); history.push({ who:'eira', text: after, ts: now() }); }
+  saveHistory();
+}
+
+function ghHeaders() {
+  return {
+    'Accept': 'application/vnd.github+json',
+    'Authorization': 'Bearer ' + (localStorage.getItem(GH_TOKEN) || ''),
+    'X-GitHub-Api-Version': '2022-11-28',
+    'Content-Type': 'application/json'
+  };
+}
+function gistContent() {
+  return JSON.stringify({ version: 1, updated_at: Date.now(), history: history }, null, 1);
+}
+function mergeHistory(a, b) {
+  const m = new Map();
+  [...a, ...b].forEach(x => {
+    if (!x || (!x.text && !x.src)) return;
+    const key = x.who + '|' + (x.ts || 0) + '|' + (x.type === 'sticker' ? 'S:' + x.src : x.text);
+    if (!m.has(key)) m.set(key, x);
+  });
+  return [...m.values()].sort((x, y) => (x.ts || 0) - (y.ts || 0));
+}
+async function ghCreate() {
+  if (!localStorage.getItem(GH_TOKEN)) throw new Error('先填 GitHub token');
+  const body = JSON.stringify({
+    description: 'Eira chat history',
+    public: false,
+    files: { 'eira_chat.json': { content: gistContent() } }
+  });
+  const r = await fetch('https://api.github.com/gists', { method: 'POST', headers: ghHeaders(), body });
+  if (!r.ok) throw new Error('创建失败 ' + r.status + ' ' + (await r.text()).slice(0, 80));
+  const d = await r.json();
+  localStorage.setItem(GH_GIST, d.id);
+  return d.id;
+}
+async function ghPull() {
+  const id = localStorage.getItem(GH_GIST);
+  if (!id || !localStorage.getItem(GH_TOKEN)) return false;
+  const r = await fetch('https://api.github.com/gists/' + id, { headers: ghHeaders() });
+  if (!r.ok) throw new Error('拉取失败 ' + r.status);
+  const d = await r.json();
+  const f = d.files && d.files['eira_chat.json'];
+  if (!f) return false;
+  let content = f.content;
+  if (f.truncated && f.raw_url) {
+    const rr = await fetch(f.raw_url);
+    content = await rr.text();
+  }
+  const obj = JSON.parse(content);
+  const remote = Array.isArray(obj) ? obj : (obj.history || []);
+  if (remote.length) {
+    history = mergeHistory(history, remote);
+    saveHistory();
+    renderAll();
+  }
+  return true;
+}
+async function ghPush() {
+  const id = localStorage.getItem(GH_GIST);
+  if (!id || !localStorage.getItem(GH_TOKEN)) return;
+  const r = await fetch('https://api.github.com/gists/' + id, {
+    method: 'PATCH',
+    headers: ghHeaders(),
+    body: JSON.stringify({ files: { 'eira_chat.json': { content: gistContent() } } })
+  });
+  if (!r.ok) throw new Error('上传失败 ' + r.status);
+}
+function schedulePush() {
+  if (!localStorage.getItem(GH_TOKEN) || !localStorage.getItem(GH_GIST)) return;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => { ghPush().catch(() => {}); }, 2000);
+}
+function ghStatus(msg) {
+  const el = document.getElementById('ghStatus');
+  if (el) el.textContent = msg;
+}
+async function ghConnect() {
+  const t = document.getElementById('ghToken').value.trim();
+  const id = document.getElementById('gistId').value.trim();
+  if (t) localStorage.setItem(GH_TOKEN, t);
+  if (id) localStorage.setItem(GH_GIST, id);
+  ghStatus('连接中…');
+  try {
+    if (!localStorage.getItem(GH_GIST)) await ghCreate();
+    await ghPull();
+    await ghPush();
+    ghStatus('已连接：' + localStorage.getItem(GH_GIST));
+  } catch(e) { ghStatus(e.message); }
+}
+async function ghSyncNow() {
+  ghStatus('同步中…');
+  try { await ghPull(); await ghPush(); ghStatus('同步完成'); }
+  catch(e) { ghStatus(e.message); }
+}
+function exportHistory() {
+  const blob = new Blob([JSON.stringify({ version: 1, exported_at: new Date().toISOString(), history: history }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  a.download = 'eira-history-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '.json';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function importHistoryFile(file) {
+  let obj;
+  try { obj = JSON.parse(await file.text()); } catch(e) { addSys('文件不是 JSON'); return; }
+  const arr = Array.isArray(obj) ? obj : (obj.history || []);
+  if (!arr.length) { addSys('文件里没有聊天记录'); return; }
+  history = mergeHistory(history, arr);
+  saveHistory();
+  renderAll();
+  addSys('已导入 ' + arr.length + ' 条记录');
+}
+function renderAll() {
+  chat.innerHTML = ''; lastTs = 0;
+  history.forEach(m => m.type === 'sticker' ? addSticker(m.who, m.src, m.ts) : addMsg(m.who, m.text, m.ts));
+  chat.scrollTop = chat.scrollHeight;
+}
+function showTyping() {
+  if (typingEl) return;
+  typingEl = document.createElement('div');
+  typingEl.className = 'row eira'; typingEl.id = 'typing';
+  typingEl.innerHTML = '<img class="avatar" src="./icon.jpg"><div class="bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+  chat.appendChild(typingEl); chat.scrollTop = chat.scrollHeight;
+  sub.textContent = '对方正在输入…';
+}
+function hideTyping() {
+  if (typingEl) { typingEl.remove(); typingEl = null; }
+  sub.textContent = '';
+}
+
+async function callDS(messages) {
+  const key = localStorage.getItem(KEY_STORE);
+  if (!key) throw new Error('NO_KEY');
+  const r = await fetch('https://api.deepseek.com/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+    body: JSON.stringify({ model: 'deepseek-chat', messages, temperature: 1.0, max_tokens: 300, stream: false })
+  });
+  if (!r.ok) {
+    let t = ''; try { t = await r.text(); } catch(e) {}
+    if (r.status === 401) throw new Error('KEY_BAD');
+    throw new Error('API ' + r.status + ' ' + t.slice(0, 100));
+  }
+  const d = await r.json();
+  const c = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+  return (c || '').trim();
+}
+
+function systemPrompt() {
+  return skill + '\n\n' + MODE_TEXT + RULES;
+}
+
+async function send() {
+  const text = txt.value.trim();
+  if (!text) return;
+  if (!skill) return;
+  if (!localStorage.getItem(KEY_STORE)) { openSettings(); return; }
+  txt.value = ''; sendBtn.classList.remove('show');
+  addMsg('me', text); history.push({ who:'me', text, ts: now() }); saveHistory();
+  if (busy) { pendingReply = true; return; }
+  await replyOnce();
+}
+
+async function replyOnce() {
+  if (busy) { pendingReply = true; return; }
+  busy = true;
+  pendingReply = false;
+  showTyping();
+  try {
+    const msgs = [{ role:'system', content: systemPrompt() }];
+    history.slice(-16).forEach(m => msgs.push({ role: m.who === 'eira' ? 'assistant' : 'user', content: m.type === 'sticker' ? '[表情]' : m.text }));
+    const reply = await callDS(msgs);
+    const parts = reply.split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 4);
+    if (parts.length) {
+      const think = 1800 + Math.random() * 2200 + Math.min(2000, reply.length * 15);
+      const extra = Math.random() < 0.08 ? 4000 + Math.random() * 7000 : 0;
+      await sleep(think + extra);
+      hideTyping();
+      for (let i = 0; i < parts.length; i++) {
+        if (i) await sleep(900 + Math.random() * 1500);
+        processReplyPart(parts[i]);
+      }
+    } else {
+      hideTyping();
+    }
+  } catch(e) {
+    hideTyping();
+    if (e.message === 'KEY_BAD') addSys('API key 不对，点右上角重新填');
+    else if (e.message === 'NO_KEY') openSettings();
+    else addSys('出错了：' + e.message);
+  }
+  busy = false;
+  if (pendingReply) { pendingReply = false; replyOnce(); }
+  else scheduleProactive();
+}
+
+function scheduleProactive() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(proactive, 180000 + Math.random() * 180000);
+}
+async function proactive() {
+  if (document.hidden || busy) { scheduleProactive(); return; }
+  if (!localStorage.getItem(KEY_STORE)) { scheduleProactive(); return; }
+  if (lastTs && now() - lastTs < 240) { scheduleProactive(); return; }
+  if (lastEiraTs && now() - lastEiraTs < 1200) { scheduleProactive(); return; }
+  busy = true;
+  pendingReply = false;
+  try {
+    showTyping();
+    const recent = history.slice(-12).map(m => (m.who === 'eira' ? 'Eira：' : '用户：') + (m.type === 'sticker' ? '[表情]' : m.text)).join('\n');
+    const d = new Date();
+    const hh = d.getHours();
+    const time = d.toLocaleTimeString('zh-CN', { hour:'2-digit', minute:'2-digit' });
+    let timeCtx = '';
+    if (hh >= 23 || hh < 2) timeCtx = '现在是深夜，她已经洗漱完/躺在床上准备睡了。辩论队、上课、出门都是下午或更早的事；如果提到，要用回忆的语气（“下午辩论队……”），绝对不要说她刚结束、刚出来、刚下课。';
+    else if (hh < 6) timeCtx = '现在是凌晨，她在睡觉或失眠，不要提刚忙完任何事。';
+    else if (hh < 9) timeCtx = '现在是早上，她刚醒或在洗漱、准备早八。';
+    else if (hh < 12) timeCtx = '现在是上午，她可能在上课。';
+    else if (hh < 18) timeCtx = '现在是下午，她可能在上课、辩论队或忙自己的事。';
+    else timeCtx = '现在是晚上，她可能刚忙完或准备休息。';
+    const recentEira = history.filter(m => m.who === 'eira').slice(-3).map(m => m.type === 'sticker' ? '[表情]' : m.text).join(' / ');
+    const prompt = '聊天记录：\n' + recent + '\n\n你们已经有一段时间没说话了。现在是 ' + time + '。' + timeCtx +
+      ' Eira 想主动发消息给他。请以 Eira 的身份主动发 1-3 条消息：可以是吐槽生活里的糟心事（早八、食堂、室友、宿管、快递、天气、体测、作业、辩论队/备赛等，但注意时间），分享一个刚刷到的视频，或者问他在干嘛。' +
+      '不要重复她最近说过的话（最近说过：' + (recentEira || '无') + '）；如果最近刚吐槽过辩论队，就换一个话题。只输出消息内容，每条一行。';
+    const reply = await callDS([{ role:'system', content: systemPrompt() }, { role:'user', content: prompt }]);
+    hideTyping();
+    const parts = reply.split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
+    for (let i = 0; i < parts.length; i++) {
+      if (i) await sleep(600);
+      processReplyPart(parts[i]);
+    }
+  } catch(e) { hideTyping(); }
+  busy = false;
+  if (pendingReply) { pendingReply = false; replyOnce(); }
+  else scheduleProactive();
+}
+
+function openSettings() {
+  $('#keyInput').value = localStorage.getItem(KEY_STORE) || '';
+  $('#ghToken').value = localStorage.getItem(GH_TOKEN) || '';
+  $('#gistId').value = localStorage.getItem(GH_GIST) || '';
+  $('#settings').classList.add('show');
+}
+function closeSettings() { $('#settings').classList.remove('show'); }
+
+$('#saveKey').onclick = () => {
+  const v = $('#keyInput').value.trim();
+  if (!v) return;
+  localStorage.setItem(KEY_STORE, v);
+  closeSettings();
+  addSys('API key 已保存');
+  scheduleProactive();
+};
+$('#closeSettings').onclick = closeSettings;
+$('#forceUpdate').onclick = async () => {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      for (const r of regs) await r.unregister();
+    }
+    if (window.caches) {
+      const keys = await caches.keys();
+      for (const k of keys) await caches.delete(k);
+    }
+  } catch(e) {}
+  location.reload();
+};
+$('#ghConnect').onclick = ghConnect;
+$('#ghSync').onclick = ghSyncNow;
+$('#exportBtn').onclick = exportHistory;
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = e => {
+  const f = e.target.files[0];
+  if (f) importHistoryFile(f);
+  e.target.value = '';
+};
+$('#settingsBtn').onclick = () => { openSettings(); $('#menu').classList.remove('show'); };
+$('#menuBtn').onclick = e => { e.stopPropagation(); $('#menu').classList.toggle('show'); };
+document.addEventListener('click', () => $('#menu').classList.remove('show'));
+$('#clear').onclick = () => {
+  if (!confirm('清空聊天记录？')) return;
+  history = []; saveHistory(); renderAll();
+  $('#menu').classList.remove('show');
+};
+txt.addEventListener('input', () => sendBtn.classList.toggle('show', !!txt.value.trim()));
+txt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+sendBtn.onclick = send;
+document.getElementById('stickerBtn').onclick = () => {
+  document.getElementById('stickerPanel').classList.toggle('show');
+};
+document.getElementById('closeStickers').onclick = () => {
+  document.getElementById('stickerPanel').classList.remove('show');
+};
+
+const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+async function decryptPersona(pw) {
+  const r = await fetch('./persona.enc', { cache: 'force-cache' });
+  if (!r.ok) throw new Error('persona missing');
+  const enc = await r.json();
+  const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: b64bytes(enc.salt), iterations: enc.iter || 250000, hash: 'SHA-256' },
+    km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64bytes(enc.iv) }, key, b64bytes(enc.ct));
+  const d = JSON.parse(new TextDecoder().decode(pt));
+  return d.skill || '';
+}
+
+let unlocked = false;
+async function start() {
+  if (unlocked) return;
+  unlocked = true;
+  loadHistory();
+  if (localStorage.getItem(GH_TOKEN) && localStorage.getItem(GH_GIST)) {
+    try { await ghPull(); } catch(e) {}
+  }
+  try {
+    const rs = await fetch('./stickers.json', { cache: 'force-cache' });
+    stickerManifest = await rs.json();
+    buildStickerGrid();
+  } catch(e) { stickerManifest = null; }
+  renderAll();
+  if (!localStorage.getItem(KEY_STORE)) openSettings();
+  scheduleProactive();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  }
+}
+
+async function unlock(pw, silent) {
+  if (!pw) return false;
+  try {
+    const s = await decryptPersona(pw);
+    if (!s) throw new Error('empty');
+    skill = s;
+    localStorage.setItem(PW_STORE, pw);
+    $('#gate').classList.remove('show');
+    $('#gateMsg').textContent = '';
+    start();
+    return true;
+  } catch(e) {
+    if (!silent) $('#gateMsg').textContent = '密码不对';
+    return false;
+  }
+}
+
+$('#gateBtn').onclick = () => unlock($('#gatePass').value, false);
+$('#gatePass').addEventListener('keydown', e => { if (e.key === 'Enter') unlock($('#gatePass').value, false); });
+
+(async function init() {
+  if (!(window.crypto && crypto.subtle)) {
+    $('#gateMsg').textContent = '这个浏览器不支持，请用手机自带浏览器或 Chrome 打开 https 网址';
+    return;
+  }
+  const saved = localStorage.getItem(PW_STORE);
+  if (saved) await unlock(saved, true);
+})();
+</script>
+</body>
+</html>

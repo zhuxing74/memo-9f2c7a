@@ -1,0 +1,13 @@
+{
+  "name": "Eira",
+  "short_name": "Eira",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ededed",
+  "theme_color": "#ededed",
+  "icons": [
+    { "src": "./icon.jpg", "sizes": "1272x1478", "type": "image/jpeg", "purpose": "any" }
+  ]
+}
