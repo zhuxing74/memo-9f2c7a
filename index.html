@@ -226,7 +226,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v24</div>
+    <div class="status" id="ver">版本 v25</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -293,7 +293,10 @@ function timeContext() {
   const time = String(hh).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
   const period = hh < 6 ? '凌晨' : hh < 9 ? '早上' : hh < 12 ? '上午' : hh < 14 ? '中午' : hh < 18 ? '下午' : hh < 23 ? '晚上' : '深夜';
-  return '【当前时间】' + week + ' ' + time + '（' + period + '）。你说话必须符合这个时间：下午/晚上不要提“早八”“刚起床”；该上课就上课，该吃饭就吃饭，深夜就是宿舍、洗漱、困。';
+  const anchor = new Date(2026, 10, 30);
+  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const weekNo = 14 + Math.floor((today - anchor) / 86400000 / 7);
+  return '【当前时间】第' + weekNo + '周 ' + week + ' ' + time + '（' + period + '）。你说话必须符合这个时间：下午/晚上不要提“早八”“刚起床”；该上课就上课，该吃饭就吃饭，深夜就是宿舍、洗漱、困。按课表判断谁现在有课。';
 }
 function timeSep(t) {
   const el = document.createElement('div');
@@ -1319,7 +1322,7 @@ $('#clearAssets').onclick = clearAssets;
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 async function decryptPersona(pw) {
-  const r = await fetch('./persona.enc?v=24', { cache: 'no-cache' });
+  const r = await fetch('./persona.enc?v=25', { cache: 'no-cache' });
   if (!r.ok) throw new Error('persona missing');
   const enc = await r.json();
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
