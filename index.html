@@ -313,6 +313,11 @@
     <button id="saveDoubao">保存豆包设置</button>
     <div class="status" id="doubaoStatus"></div>
 
+    <h3>AI 日常照</h3>
+    <p>她主动发消息时，约 20% 概率配一张生成的生活照（无人物、不露脸）。用硅基流动 Key，按张计费。</p>
+    <button class="ghost" id="aiPhotoBtn">AI 日常照：关</button>
+    <div class="status" id="aiPhotoStatus"></div>
+
     <h3>她的照片 / 视频 / 语音素材（可选）</h3>
     <p>选一些她的照片、视频或语音。只存在你手机本地，不会上传，导出聊天记录也不包含这些文件。她聊天时会随机发。</p>
     <input id="assetFile" type="file" accept="image/*,video/*,audio/*" multiple>
@@ -338,7 +343,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v62</div>
+    <div class="status" id="ver">版本 v63</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1166,6 +1171,37 @@ function ttsReady() {
 function ttsOnNow() {
   return localStorage.getItem(TTS_STORE) === '1' && ttsReady();
 }
+async function generateDailyPhoto() {
+  const key = localStorage.getItem(ASR_KEY);
+  if (!key) return;
+  const scenes = ['宿舍书桌，泡面和水杯', '食堂餐盘', '校园路边树影', '教室课桌', '宿舍窗台夕阳', '超市货架前'];
+  const scene = scenes[Math.floor(Math.random() * scenes.length)];
+  const prompt = '手机随手拍的真实生活照，' + scene + '，画面里没有人，不露脸，自然光，生活感，轻微噪点，不要文字和水印';
+  const r = await fetch('https://api.siliconflow.cn/v1/images/generations', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+    body: JSON.stringify({
+      model: 'Kwai-Kolors/Kolors',
+      prompt,
+      image_size: '1024x1024',
+      batch_size: 1,
+      num_inference_steps: 20,
+      guidance_scale: 7.5
+    })
+  });
+  if (!r.ok) throw new Error('img ' + r.status);
+  const d = await r.json();
+  const url = (d.images && d.images[0] && d.images[0].url) || (d.data && d.data[0] && d.data[0].url);
+  if (!url) throw new Error('no image url');
+  const img = await fetch(url);
+  const blob = await img.blob();
+  const mid = 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  await idbPut('media', mid, { blob, kind: 'image' });
+  const m = { who: 'eira', type: 'image', mid, ts: now() };
+  history.push(m);
+  saveHistory();
+  addMedia('eira', m);
+}
 async function synthesizeVoice(text) {
   if (ttsBackend() === 'doubao') {
     const base = (localStorage.getItem('eira_doubao_url') || '').replace(/\/+$/, '');
@@ -1988,6 +2024,9 @@ async function proactive() {
       localStorage.setItem('eira_awaiting', '1');
       localStorage.setItem('eira_awaiting_ts', String(awaitingTs));
     }
+    if (localStorage.getItem('eira_aiphoto') === '1' && localStorage.getItem(ASR_KEY) && Math.random() < 0.2) {
+      try { await generateDailyPhoto(); } catch(e) {}
+    }
     noteProactive();
   } catch(e) { hideTyping(); }
   busy = false;
@@ -2012,6 +2051,7 @@ function openSettings() {
   updateAssetStatus();
   renderMemList();
   updateTtsBtn();
+  updateAiPhotoBtn();
   $('#settings').classList.add('show');
 }
 function closeSettings() { $('#settings').classList.remove('show'); }
@@ -2189,6 +2229,17 @@ $('#saveDoubao').onclick = () => {
   localStorage.setItem('eira_doubao_voice', $('#doubaoVoice').value);
   setBackend($('#ttsBackend').value);
   $('#doubaoStatus').textContent = '豆包设置已保存';
+};
+function updateAiPhotoBtn() {
+  const on = localStorage.getItem('eira_aiphoto') === '1';
+  const b = $('#aiPhotoBtn');
+  if (b) b.textContent = 'AI 日常照：' + (on ? '开' : '关');
+  const st = $('#aiPhotoStatus');
+  if (st) st.textContent = localStorage.getItem(ASR_KEY) ? '' : '需要硅基流动 Key';
+}
+$('#aiPhotoBtn').onclick = () => {
+  localStorage.setItem('eira_aiphoto', localStorage.getItem('eira_aiphoto') === '1' ? '0' : '1');
+  updateAiPhotoBtn();
 };
 $('#assetFile').onchange = async e => {
   const files = [...e.target.files];
