@@ -168,6 +168,14 @@
   .ptt { width: 100%; max-width: 320px; height: 52px; border-radius: 26px; border: 0;
     background: rgba(255,255,255,.2); color: #fff; font-size: 16px; touch-action: none; }
   .ptt.rec { background: #07c160; }
+  .callend { position: fixed; inset: 0; z-index: 96; display: none; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px; color: #fff;
+    background: linear-gradient(180deg, #1f2a36, #0d1117); }
+  .callend.show { display: flex; }
+  .callend-title { font-size: 18px; color: #c9d4df; }
+  .callend-time { font-size: 13px; color: #9fb0c0; }
+  .callend-btn { width: 180px; height: 44px; border: 0; border-radius: 22px;
+    background: #07c160; color: #fff; font-size: 15px; margin-top: 10px; }
 </style>
 </head>
 <body>
@@ -215,6 +223,13 @@
     <button class="cbtn hangup" id="callHangup"><span>📵</span><em>挂断</em></button>
   </div>
   <button class="ptt" id="callPTT">按住说话</button>
+</div>
+
+<div class="callend" id="callEnd">
+  <img class="call-avatar" src="./icon.jpg" alt="">
+  <div class="callend-title">通话已结束</div>
+  <div class="callend-time" id="callEndTime">00:00</div>
+  <button class="callend-btn" id="callEndBack">返回聊天</button>
 </div>
 
 <div class="msgmenu" id="msgMenu"></div>
@@ -321,7 +336,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v54</div>
+    <div class="status" id="ver">版本 v55</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1569,6 +1584,7 @@ function startCall() {
   }, 1600);
 }
 function endCall() {
+  const dur = callStart ? Math.floor((Date.now() - callStart) / 1000) : 0;
   callActive = false;
   clearInterval(callTimer);
   callTimer = null;
@@ -1580,6 +1596,13 @@ function endCall() {
   callRecObj = null; callChunks = [];
   if (callStream) { callStream.getTracks().forEach(t => t.stop()); callStream = null; }
   $('#callPTT').classList.remove('rec');
+  if (dur >= 2) {
+    const mm = String(Math.floor(dur / 60)).padStart(2, '0');
+    const ss = String(dur % 60).padStart(2, '0');
+    $('#callEndTime').textContent = '通话时长 ' + mm + ':' + ss;
+    $('#callEnd').classList.add('show');
+    $('#callEnd').dataset.dur = mm + ':' + ss;
+  }
 }
 async function speakCall(text) {
   if (!text) return;
@@ -1994,6 +2017,11 @@ $('#settingsBtn').onclick = () => { openSettings(); $('#menu').classList.remove(
 $('#mapBtn').onclick = () => { $('#menu').classList.remove('show'); $('#mapModal').classList.add('show'); };
 $('#callBtn').onclick = () => { $('#menu').classList.remove('show'); startCall(); };
 $('#callHangup').onclick = endCall;
+$('#callEndBack').onclick = () => {
+  $('#callEnd').classList.remove('show');
+  const d = $('#callEnd').dataset.dur;
+  if (d) addSys('语音通话 ' + d);
+};
 $('#callMute').onclick = () => {
   callMuted = !callMuted;
   $('#callMute').classList.toggle('on', callMuted);
