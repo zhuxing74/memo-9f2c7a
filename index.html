@@ -299,7 +299,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v44</div>
+    <div class="status" id="ver">版本 v45</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -449,7 +449,7 @@ function timeContext() {
       const dayN = d.getDay();
       const nightStudy = (dayN === 0 || (dayN >= 1 && dayN <= 4)) && mins >= 19 * 60 && mins <= 20 * 60 + 50;
       if (onWay) classState = '她可能刚下课/快下课，正在收拾东西或路上，一般不看手机、不回消息。';
-      else if (nightStudy) classState = '你们在晚自习（能动大楼），她可能摸鱼、看手机，回复慢。';
+      else if (nightStudy) classState = '现在是晚自习时间（能动大楼）。她能请假就请假，五次大概去两次，去不去随机；去了也多半摸鱼、看手机，回复慢。';
       else if (hc && /高数/.test(hc.n)) classState = '她现在在上高数，大概率在睡觉/摸鱼，没听课。';
     }
   } catch(e) { sched = ''; }
@@ -2054,7 +2054,7 @@ async function decryptFile(url, pw) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function decryptPersona(pw) {
-  const d = await decryptFile('./persona.enc?v=44', pw);
+  const d = await decryptFile('./persona.enc?v=45', pw);
   return d.skill || '';
 }
 async function loadSchedule(pw) {
