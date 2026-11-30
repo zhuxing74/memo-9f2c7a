@@ -321,7 +321,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v52</div>
+    <div class="status" id="ver">版本 v53</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1172,13 +1172,25 @@ async function synthesizeVoice(text) {
     const r = await fetch('https://api.siliconflow.cn/v1/audio/speech', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-      body: JSON.stringify(mk(audio, v.text))
+      body: JSON.stringify(mk(audio, v.text)),
+      signal: AbortSignal.timeout(15000)
     });
     if (r.ok) return await r.blob();
     let t = '';
     try { t = await r.text(); } catch(e) {}
     last = 'TTS ' + r.status + ' ' + t.slice(0, 180);
     if (r.status !== 400) break;
+  }
+  if ((localStorage.getItem('eira_tts_model') || '') !== 'FunAudioLLM/CosyVoice2-0.5B') {
+    try {
+      const r = await fetch('https://api.siliconflow.cn/v1/audio/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({ ...mk(dataUri, true), model: 'FunAudioLLM/CosyVoice2-0.5B' }),
+        signal: AbortSignal.timeout(15000)
+      });
+      if (r.ok) return await r.blob();
+    } catch(e) {}
   }
   throw new Error(last);
 }
