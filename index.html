@@ -226,7 +226,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v23</div>
+    <div class="status" id="ver">版本 v24</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -260,7 +260,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
 
 const MODE_TEXT = '【恋爱中】现在是 2026 年 10 月，你们正在谈恋爱，关系很好。你只知道 2026 年 10 月及以前发生的事，不知道未来会发生什么；不要提分开、分手、离开、删除，也不要暗示。你叫他宝宝/乖娃/修勾，会撒娇、会逗他、会深夜陪他。但保持你的棱角，不要变成无条件温柔的恋爱脑。';
-const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。他发的照片/视频你会看到内容描述（消息里写着“他发了一张图片/一段视频，内容：……”），像真的看到一样自然回应，不要复述描述。你也可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]（他让你发、聊到自拍/照片、或者你心情好想发的时候；不要频繁，一次最多一个），不要解释这个标记。';
+const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。他发的照片/视频你会看到内容描述（消息里写着“他发了一张图片/一段视频，内容：……”），像真的看到一样自然回应，不要复述描述。严格按【当前时间】判断她现在在干什么，不要中午说早八、下午说刚起床。你也可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]（他让你发、聊到自拍/照片、或者你心情好想发的时候；不要频繁，一次最多一个），不要解释这个标记。';
 
 let skill = '';
 let history = [];
@@ -286,6 +286,14 @@ function loadHistory() {
 function fmt(t) {
   const d = new Date(t * 1000);
   return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+}
+function timeContext() {
+  const d = new Date();
+  const hh = d.getHours();
+  const time = String(hh).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
+  const period = hh < 6 ? '凌晨' : hh < 9 ? '早上' : hh < 12 ? '上午' : hh < 14 ? '中午' : hh < 18 ? '下午' : hh < 23 ? '晚上' : '深夜';
+  return '【当前时间】' + week + ' ' + time + '（' + period + '）。你说话必须符合这个时间：下午/晚上不要提“早八”“刚起床”；该上课就上课，该吃饭就吃饭，深夜就是宿舍、洗漱、困。';
 }
 function timeSep(t) {
   const el = document.createElement('div');
@@ -1091,7 +1099,7 @@ function systemPrompt() {
   if (assetCounts.image || assetCounts.video || assetCounts.audio) {
     extra = '\n\n你手机里有 ' + assetCounts.image + ' 张自己的照片、' + assetCounts.video + ' 段视频、' + assetCounts.audio + ' 段语音素材，可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]。';
   }
-  return skill + '\n\n' + MODE_TEXT + RULES + extra;
+  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + extra;
 }
 
 async function send() {
@@ -1311,7 +1319,7 @@ $('#clearAssets').onclick = clearAssets;
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 async function decryptPersona(pw) {
-  const r = await fetch('./persona.enc?v=23', { cache: 'no-cache' });
+  const r = await fetch('./persona.enc?v=24', { cache: 'no-cache' });
   if (!r.ok) throw new Error('persona missing');
   const enc = await r.json();
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
