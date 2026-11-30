@@ -252,7 +252,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v36</div>
+    <div class="status" id="ver">版本 v37</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1166,6 +1166,12 @@ async function processReplyPart(p) {
     const kind = mediaTok[1] === '视频' ? 'video' : mediaTok[1] === '语音' ? 'audio' : 'image';
     const ok = await sendAsset(kind);
     if (ok && kind === 'image') photoSentThisReply = true;
+    if (!ok) {
+      const fb = kind === 'audio' ? '语音发不了，打字吧' : kind === 'video' ? '视频发不了' : '照片发不了';
+      addMsg('eira', fb);
+      history.push({ who: 'eira', text: fb, ts: now() });
+      saveHistory();
+    }
     return;
   }
   const re = /\[表情(?::([^\]]+))?\]/g;
@@ -1443,7 +1449,10 @@ function systemPrompt(userText) {
   const memText = (memFacts.length && (needRecall || memFacts.length <= 10))
     ? '\n\n【你记得的关于他的事】\n' + memFacts.map(x => '- ' + x).join('\n') : '';
   const sumText = chatSummary ? '\n\n【更早的聊天摘要】\n' + chatSummary : '';
-  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + coreText + recallText + sumText + memText + extra;
+  const ttsText = localStorage.getItem(TTS_STORE) === '1' && voiceSample
+    ? '\n\n【语音模式】你的回复会被转成语音发给他，正常写文字即可，不要输出 [语音] 标记。'
+    : (assetCounts.audio ? '' : '\n\n你没有语音素材，不要输出 [语音]；他要语音时就用文字回，或说发不了。');
+  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + coreText + recallText + sumText + memText + ttsText + extra;
 }
 
 async function send() {
@@ -1496,14 +1505,15 @@ async function replyOnce() {
       if (ttsOn) {
         const isTok = p => /^\[(照片|图片|视频|语音|表情)/.test(p);
         const textParts = parts.filter(p => !isTok(p));
-        const tokParts = parts.filter(p => isTok(p));
-        const textAll = textParts.join('\n').trim();
+        const tokParts = parts.filter(p => isTok(p) && !/^\[语音\]/.test(p));
+        let textAll = textParts.join('\n').trim();
+        if (!textAll && parts.some(p => /^\[语音\]/.test(p))) textAll = '咋啦';
         let voiced = false;
         if (textAll) {
           try {
             const blob = await synthesizeVoice(textAll);
-            if (blob) { await sendEiraVoice(blob, textAll); voiced = true; }
-          } catch(e) {}
+            if (blob && blob.size) { await sendEiraVoice(blob, textAll); voiced = true; }
+          } catch(e) { addSys('语音合成失败：' + e.message); }
         }
         if (!voiced) {
           for (let i = 0; i < textParts.length; i++) {
