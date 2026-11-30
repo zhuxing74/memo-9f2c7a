@@ -1,4 +1,4 @@
-const CACHE = 'eira-app-v45';
+const CACHE = 'eira-app-v46';
 const ROOT = new URL('./', self.location.href).href;
 const ASSETS = [
   ROOT,
