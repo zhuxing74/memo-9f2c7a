@@ -136,6 +136,10 @@
   .memitem b { color: #bbb; padding: 0 4px; font-weight: 400; cursor: pointer; }
   .coretag { font-size: 10px; color: #07c160; border: .5px solid #07c160; border-radius: 4px;
     padding: 0 3px; margin-right: 6px; flex: 0 0 auto; font-style: normal; }
+  .dycard { background: #fff; border: .5px solid #e5e5e5; border-radius: 6px; padding: 9px 11px;
+    max-width: 230px; cursor: pointer; }
+  .dycard .dyt { font-size: 13.5px; color: #222; line-height: 1.45; word-break: break-word; }
+  .dycard .dyl { font-size: 11px; color: #576b95; margin-top: 5px; }
 </style>
 </head>
 <body>
@@ -243,7 +247,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v34</div>
+    <div class="status" id="ver">版本 v35</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -278,7 +282,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
 
 const MODE_TEXT = '【恋爱中】现在是 2026 年 10 月，你们正在谈恋爱，关系很好。你只知道 2026 年 10 月及以前发生的事，不知道未来会发生什么；不要提分开、分手、离开、删除，也不要暗示。你叫他宝宝/乖娃/修勾，会撒娇、会逗他、会深夜陪他。但保持你的棱角，不要变成无条件温柔的恋爱脑。';
-const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。他发的照片/视频你会看到内容描述（消息里写着“他发了一张图片/一段视频，内容：……”），像真的看到一样自然回应，不要复述描述。严格按【当前时间】判断她现在在干什么，不要中午说早八、下午说刚起床。真实感：你不是每句都秒回、都热情；上课/忙的时候回复更短，偶尔只回“？”“哦”“行”；不要反复用同一个口头禅或同一个话题。你也可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]（他让你发、聊到自拍/照片、或者你心情好想发的时候；不要频繁，一次最多一个），不要解释这个标记。';
+const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。他发的照片/视频你会看到内容描述（消息里写着“他发了一张图片/一段视频，内容：……”），像真的看到一样自然回应，不要复述描述。严格按【当前时间】判断她现在在干什么，不要中午说早八、下午说刚起床。真实感：你不是每句都秒回、都热情；上课/忙的时候回复更短，偶尔只回“？”“哦”“行”；不要反复用同一个口头禅或同一个话题。你也可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]（他让你发、聊到自拍/照片、或者你心情好想发的时候；不要频繁，一次最多一个），不要解释这个标记。他发抖音分享/链接时，用你自己的性格和主观想法评价，像刷到视频随口吐槽或夸；可以提“评论区”，但不要编造具体评论内容；只有链接没标题就直说打不开、问他视频讲啥。';
 
 let skill = '';
 let scheduleData = null;
@@ -389,6 +393,23 @@ function addMsg(who, text, ts, m) {
     img.className = 'avatar'; img.src = './icon.jpg'; img.alt = '';
     row.appendChild(img);
   }
+  if (m && m.douyin) {
+    const card = document.createElement('div');
+    card.className = 'dycard';
+    const t = document.createElement('div');
+    t.className = 'dyt';
+    t.textContent = m.douyin.title || '抖音视频';
+    const l = document.createElement('div');
+    l.className = 'dyl';
+    l.textContent = '抖音 · 点击打开';
+    card.appendChild(t); card.appendChild(l);
+    card.onclick = () => window.open(m.douyin.url, '_blank');
+    row.appendChild(card);
+    chat.appendChild(row);
+    chat.scrollTop = chat.scrollHeight;
+    if (who === 'eira') notifyEira(t.textContent);
+    return;
+  }
   const b = document.createElement('div');
   b.className = 'bubble';
   if (m && m.quote) b.appendChild(quoteDiv(m.quote));
@@ -434,6 +455,15 @@ function clearAwaiting() {
   if (!awaitingReply) return;
   awaitingReply = false;
   localStorage.removeItem('eira_awaiting');
+}
+function douyinInfo(text) {
+  if (!/douyin\.com|v\.douyin\.com/.test(text || '')) return null;
+  const url = (text.match(/https?:\/\/[^\s]+/) || [''])[0];
+  let t = text.replace(/https?:\/\/[^\s]+/g, ' ')
+    .replace(/复制打开抖音|打开抖音|看看|的作品|的图文作品|长按复制此条消息|立即观看|抖音/gu, ' ')
+    .replace(/[^一-龥a-zA-Z0-9，。！？、：；（）《》\s]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return { url, title: t.slice(0, 80) };
 }
 function asksForPhoto(t) {
   return /(发|来|看|要|给).{0,5}(照片|自拍|图片|图)|看看你|你长啥样|自拍/.test(t || '');
@@ -1161,6 +1191,8 @@ function ctxOf(m) {
   } else if (m.type === 'audio') {
     const who = m.who === 'eira' ? '你' : '他';
     base = m.asr ? '[' + who + '发了一段语音，说的是：' + m.asr + ']' : '[' + who + '发了一段语音]';
+  } else if (m.douyin) {
+    base = '[他分享了一个抖音视频' + (m.douyin.title ? '，标题/文案：' + m.douyin.title : '（只有链接，没有标题）') + ']';
   } else base = m.text;
   if (m.quote) base = '[引用' + (m.quote.who === 'eira' ? '你的' : '他的') + '消息：' + m.quote.text + '] ' + base;
   return base;
@@ -1387,6 +1419,8 @@ async function send() {
   clearAwaiting();
   txt.value = ''; sendBtn.classList.remove('show');
   const m = { who:'me', text, ts: now() };
+  const dy = douyinInfo(text);
+  if (dy) m.douyin = dy;
   if (pendingQuote) { m.quote = pendingQuote; clearQuote(); }
   history.push(m); saveHistory(); addMsg('me', text, m.ts, m);
   if (asksForPhoto(text)) photoRequested = true;
@@ -1724,6 +1758,14 @@ async function start() {
   } catch(e) { stickerManifest = null; }
   renderAll();
   await updateAssetStatus();
+  try {
+    const sp = new URLSearchParams(location.search);
+    const shared = [sp.get('title'), sp.get('text'), sp.get('url')].filter(Boolean).join(' ').trim();
+    if (shared && !txt.value) {
+      txt.value = shared.slice(0, 500);
+      sendBtn.classList.add('show');
+    }
+  } catch(e) {}
   if (!localStorage.getItem(KEY_STORE)) openSettings();
   scheduleProactive();
   if ('serviceWorker' in navigator) {

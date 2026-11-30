@@ -3,6 +3,11 @@
   "short_name": "Eira",
   "start_url": "./",
   "scope": "./",
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#ededed",
