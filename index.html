@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v69</div>
+    <div class="status" id="ver">版本 v70</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -552,6 +552,12 @@ function cleanAsr(t) {
     .replace(/[\]）)]/g, '')
     .replace(/\[(表情|照片|图片|视频|语音)[^\]]*\]/g, '')
     .trim();
+}
+function normToken(s) {
+  return String(s || '')
+    .replace(/[［【]/g, '[')
+    .replace(/[］】]/g, ']')
+    .replace(/[​-‍﻿]/g, '');
 }
 function sanitizeVoicePart(s) {
   return String(s || '')
@@ -1442,6 +1448,7 @@ async function sendAsset(kind) {
   return true;
 }
 async function processReplyPart(p) {
+  p = normToken(p);
   const mediaTok = p.match(/^\[(照片|图片|视频|语音)\]\s*$/);
   if (mediaTok) {
     const kind = mediaTok[1] === '视频' ? 'video' : mediaTok[1] === '语音' ? 'audio' : 'image';
@@ -1913,7 +1920,7 @@ async function replyOnce() {
         ]));
       } catch(e) {}
     }
-    const parts = reply.split(/\n+/).map(s => sanitizeVoicePart(s)).filter(Boolean).slice(0, 4);
+    const parts = reply.split(/\n+/).map(s => sanitizeVoicePart(normToken(s))).filter(Boolean).slice(0, 4);
     if (parts.length) {
       const think = 1800 + Math.random() * 2200 + Math.min(2000, reply.length * 15);
       const extra = Math.random() < 0.08 ? 4000 + Math.random() * 7000 : 0;
