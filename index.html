@@ -129,6 +129,11 @@
   .row.me .voice-box { align-items: flex-end; }
   .vtext { font-size: 13px; color: #333; background: #f7f7f7; border-radius: 6px; padding: 6px 10px;
     margin-top: 4px; max-width: 220px; word-break: break-word; }
+  .memlist { max-height: 170px; overflow-y: auto; margin-bottom: 8px; }
+  .memitem { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: #444;
+    padding: 6px 0; border-bottom: .5px solid #eee; }
+  .memitem span { flex: 1 1 auto; line-height: 1.4; }
+  .memitem b { color: #bbb; padding: 0 4px; font-weight: 400; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -212,6 +217,11 @@
     <div class="status" id="assetStatus"></div>
     <button class="ghost" id="clearAssets">清空素材</button>
 
+    <h3>她记得的事</h3>
+    <p>自动从聊天里提取的长期记忆，只存在手机本地。点 ✕ 可以删掉不对的。</p>
+    <div class="memlist" id="memList"></div>
+    <button class="ghost" id="clearMem">清空记忆</button>
+
     <h3>GitHub 云同步（可选）</h3>
     <p>Token 需要 gist 权限。填 Token 后点「创建/连接」，会创建一个私密 Gist，聊天记录自动同步。API key 不会上传。注意：记录以明文存在 Gist（不被搜索，但拿到链接的人能看），别外传 Gist 链接。</p>
     <input id="ghToken" type="password" placeholder="GitHub token（ghp_...）" autocomplete="off">
@@ -226,7 +236,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v29</div>
+    <div class="status" id="ver">版本 v30</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -283,6 +293,9 @@ let memFacts = [];
 let userMsgCount = 0;
 let moodScore = 0, moodReason = '', moodTs = 0;
 const MOOD_STORE = 'eira_mood_v1';
+let chatSummary = '';
+let summarizing = false;
+const SUM_STORE = 'eira_summary_v1';
 
 function saveHistory() {
   try { localStorage.setItem(HIST_STORE, JSON.stringify(history.slice(-300))); } catch(e) {}
@@ -860,6 +873,36 @@ function showMsgMenu(row, x, y) {
   menu.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
 }
 
+function currentClassFor(who) {
+  if (!scheduleData) return null;
+  const d = new Date();
+  const anchor = new Date(2026, 10, 30);
+  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const weekNo = 14 + Math.floor((today - anchor) / 86400000 / 7);
+  const day = d.getDay() || 7;
+  const mins = d.getHours() * 60 + d.getMinutes();
+  let list;
+  if (who === 'hers') list = weekNo <= 14 ? scheduleData.hers.w14 : weekNo <= 16 ? scheduleData.hers.w15_16 : scheduleData.hers.w17;
+  else list = weekNo % 2 === 0 ? scheduleData.his.even : scheduleData.his.odd;
+  return classAt(list, day, mins);
+}
+async function maybeSummarize() {
+  if (summarizing || history.length < 320 || !skill || !localStorage.getItem(KEY_STORE)) return;
+  summarizing = true;
+  const old = history.slice(0, 60);
+  try {
+    const text = old.map(m => (m.who === 'eira' ? 'Eira：' : '他：') + ctxOf(m)).join('\n');
+    const out = await callDS([
+      { role: 'system', content: '把下面这段聊天压缩成 3-5 句简体中文摘要，保留关系状态、重要事件、约定、情绪变化；不要编。' },
+      { role: 'user', content: '已有摘要：\n' + (chatSummary || '无') + '\n\n聊天：\n' + text }
+    ]);
+    if (out) { chatSummary = out.slice(0, 800); localStorage.setItem(SUM_STORE, chatSummary); }
+    history.splice(0, 60);
+    saveHistory();
+    renderAll();
+  } catch(e) {}
+  summarizing = false;
+}
 async function extractFacts() {
   if (!skill || !localStorage.getItem(KEY_STORE)) return;
   const recent = history.slice(-24).map(m => (m.who === 'eira' ? 'Eira：' : '他：') + ctxOf(m)).join('\n');
@@ -952,6 +995,35 @@ async function addAssetFiles(files) {
     try { await idbPut('assets', aid, { blob, kind, dur }); } catch(e) {}
   }
   await updateAssetStatus();
+}
+function renderMemList() {
+  const el = document.getElementById('memList');
+  if (!el) return;
+  el.innerHTML = '';
+  if (!memFacts.length) {
+    const d = document.createElement('div');
+    d.className = 'memitem';
+    const s = document.createElement('span');
+    s.textContent = '还没有，聊几轮就会自动记。';
+    d.appendChild(s);
+    el.appendChild(d);
+    return;
+  }
+  memFacts.forEach((f, i) => {
+    const d = document.createElement('div');
+    d.className = 'memitem';
+    const s = document.createElement('span');
+    s.textContent = f;
+    const b = document.createElement('b');
+    b.textContent = '✕';
+    b.onclick = () => {
+      memFacts.splice(i, 1);
+      localStorage.setItem(FACTS_STORE, JSON.stringify(memFacts));
+      renderMemList();
+    };
+    d.appendChild(s); d.appendChild(b);
+    el.appendChild(d);
+  });
 }
 async function clearAssets() {
   if (!confirm('清空她的素材？已经发到聊天里的不受影响。')) return;
@@ -1187,7 +1259,8 @@ function systemPrompt() {
     extra = '\n\n你手机里有 ' + assetCounts.image + ' 张自己的照片、' + assetCounts.video + ' 段视频、' + assetCounts.audio + ' 段语音素材，可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]。';
   }
   const memText = memFacts.length ? '\n\n【你记得的关于他的事】\n' + memFacts.map(x => '- ' + x).join('\n') : '';
-  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + memText + extra;
+  const sumText = chatSummary ? '\n\n【更早的聊天摘要】\n' + chatSummary : '';
+  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + sumText + memText + extra;
 }
 
 async function send() {
@@ -1216,7 +1289,16 @@ async function replyOnce() {
   try {
     const msgs = [{ role:'system', content: systemPrompt() }];
     history.slice(-16).forEach(m => msgs.push({ role: m.who === 'eira' ? 'assistant' : 'user', content: ctxOf(m) }));
-    const reply = await callDS(msgs);
+    let reply = await callDS(msgs);
+    const hc = currentClassFor('hers');
+    if (hc && /(图书馆|宿舍里|在床上|躺着|睡觉)/.test(reply)) {
+      try {
+        reply = await callDS(msgs.concat([
+          { role: 'assistant', content: reply },
+          { role: 'user', content: '【系统检查】你现在正在上' + hc.n + '（' + hc.s + '-' + hc.e + '），刚才那句和课表冲突。请重写，不要提图书馆/宿舍/床上/睡觉。只输出聊天消息。' }
+        ]));
+      } catch(e) {}
+    }
     const parts = reply.split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 4);
     if (parts.length) {
       const think = 1800 + Math.random() * 2200 + Math.min(2000, reply.length * 15);
@@ -1233,6 +1315,7 @@ async function replyOnce() {
       }
       photoRequested = false;
       moodFromReply(reply);
+      maybeSummarize();
     } else {
       hideTyping();
       photoRequested = false;
@@ -1300,6 +1383,7 @@ function openSettings() {
   $('#ghToken').value = localStorage.getItem(GH_TOKEN) || '';
   $('#gistId').value = localStorage.getItem(GH_GIST) || '';
   updateAssetStatus();
+  renderMemList();
   $('#settings').classList.add('show');
 }
 function closeSettings() { $('#settings').classList.remove('show'); }
@@ -1419,6 +1503,12 @@ $('#assetFile').onchange = async e => {
   if (files.length) await addAssetFiles(files);
 };
 $('#clearAssets').onclick = clearAssets;
+$('#clearMem').onclick = () => {
+  if (!confirm('清空她记得的事？')) return;
+  memFacts = [];
+  localStorage.removeItem(FACTS_STORE);
+  renderMemList();
+};
 
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
@@ -1450,6 +1540,7 @@ async function start() {
     try { await ghPull(); } catch(e) {}
   }
   try { memFacts = JSON.parse(localStorage.getItem(FACTS_STORE) || '[]'); } catch(e) { memFacts = []; }
+  chatSummary = localStorage.getItem(SUM_STORE) || '';
   try {
     const md = JSON.parse(localStorage.getItem(MOOD_STORE) || '{}');
     moodScore = md.score || 0; moodReason = md.reason || ''; moodTs = md.ts || 0;
