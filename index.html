@@ -225,7 +225,7 @@
     <div class="status" id="asrStatus"></div>
 
     <h3>她的语音（用你的声音）</h3>
-    <p>开启后，她的回复会用你的音色合成语音。需要上面的硅基流动 Key；样本已加密存在 App 里。</p>
+    <p>开启后，约三成回复会用你的音色合成语音，其余仍是文字；你明确要语音时一定发。需要上面的硅基流动 Key；样本已加密存在 App 里。</p>
     <button class="ghost" id="ttsBtn">语音回复：关</button>
     <div class="status" id="ttsStatus"></div>
 
@@ -254,7 +254,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v39</div>
+    <div class="status" id="ver">版本 v40</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1531,7 +1531,9 @@ async function replyOnce() {
       await sleep(think + extra);
       hideTyping();
       const ttsOn = localStorage.getItem(TTS_STORE) === '1' && voiceSample && localStorage.getItem(ASR_KEY);
-      if (ttsOn) {
+      const askedVoice = !!(lastUser && /(语音|发.{0,3}音|说话|声音)/.test(lastUser.text || ''));
+      const wantVoice = ttsOn && (askedVoice || Math.random() < 0.3);
+      if (wantVoice) {
         const isTok = p => /^\[(照片|图片|视频|语音|表情)/.test(p);
         const textParts = parts.filter(p => !isTok(p));
         const tokParts = parts.filter(p => isTok(p) && !/^\[语音\]/.test(p));
