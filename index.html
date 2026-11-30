@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v71</div>
+    <div class="status" id="ver">版本 v72</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -553,6 +553,11 @@ function cleanAsr(t) {
     .replace(/\[(表情|照片|图片|视频|语音)[^\]]*\]/g, '')
     .trim();
 }
+function fixTokenLine(s) {
+  const t = normToken(s);
+  if (/^\[\s*(表情|照片|图片|视频|语音)\s*[:：]?[^\]]*$/.test(t)) return t + ']';
+  return t;
+}
 function normToken(s) {
   return String(s || '')
     .replace(/[［【]/g, '[')
@@ -575,7 +580,8 @@ function meAvatarEl() {
   return im;
 }
 function addMsg(who, text, ts, m) {
-  const tok = String(text || '').trim().match(/^[\[［【]\s*表情\s*[:：]?\s*([^\]］】]*)\s*[\]］】]$/);
+  const fixed = fixTokenLine(text);
+  const tok = fixed.trim().match(/^[\[［【]\s*表情\s*[:：]?\s*([^\]］】]*)\s*[\]］】]$/);
   if (tok) {
     const f = pickSticker(tok[1].trim());
     if (f) { addSticker(who, f, ts, m); return; }
@@ -1453,7 +1459,7 @@ async function sendAsset(kind) {
   return true;
 }
 async function processReplyPart(p) {
-  p = normToken(p);
+  p = fixTokenLine(p);
   const mediaTok = p.match(/^\[(照片|图片|视频|语音)\]\s*$/);
   if (mediaTok) {
     const kind = mediaTok[1] === '视频' ? 'video' : mediaTok[1] === '语音' ? 'audio' : 'image';
@@ -1925,7 +1931,7 @@ async function replyOnce() {
         ]));
       } catch(e) {}
     }
-    const parts = reply.split(/\n+/).map(s => sanitizeVoicePart(normToken(s))).filter(Boolean).slice(0, 4);
+    const parts = reply.split(/\n+/).map(s => sanitizeVoicePart(fixTokenLine(s))).filter(Boolean).slice(0, 4);
     if (parts.length) {
       const think = 1800 + Math.random() * 2200 + Math.min(2000, reply.length * 15);
       const extra = Math.random() < 0.08 ? 4000 + Math.random() * 7000 : 0;
