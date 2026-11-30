@@ -336,7 +336,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v55</div>
+    <div class="status" id="ver">版本 v56</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1835,7 +1835,7 @@ async function replyOnce() {
         const isTok = p => /^\[(照片|图片|视频|语音|表情)/.test(p);
         const textParts = parts.filter(p => !isTok(p));
         const tokParts = parts.filter(p => isTok(p) && !/^\[语音\]/.test(p));
-        let textAll = textParts.join('，').trim();
+        let textAll = textParts.join('。').trim();
         if (!textAll && parts.some(p => /^\[语音\]/.test(p))) textAll = '咋啦';
         let voiced = false;
         if (textAll) {
