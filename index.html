@@ -290,6 +290,8 @@
     <h3>她的语音（用你的声音）</h3>
     <p>开启后，约三成回复会用你的音色合成语音，其余仍是文字；你明确要语音时一定发。需要上面的硅基流动 Key；样本已加密存在 App 里。</p>
     <button class="ghost" id="ttsBtn">语音回复：关</button>
+    <button class="ghost" id="testTts">试听当前音色</button>
+    <div class="status" id="ttsTestStatus"></div>
     <select id="ttsModel" style="width:100%;height:44px;border:.5px solid #ccc;border-radius:8px;padding:0 10px;font-size:14px;background:#fff;margin-top:8px">
       <option value="FunAudioLLM/CosyVoice2-0.5B">CosyVoice2（默认，稳）</option>
       <option value="fishaudio/fish-speech-1.5">Fish Speech 1.5（更自然）</option>
