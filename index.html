@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v70</div>
+    <div class="status" id="ver">版本 v71</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -575,6 +575,11 @@ function meAvatarEl() {
   return im;
 }
 function addMsg(who, text, ts, m) {
+  const tok = String(text || '').trim().match(/^[\[［【]\s*表情\s*[:：]?\s*([^\]］】]*)\s*[\]］】]$/);
+  if (tok) {
+    const f = pickSticker(tok[1].trim());
+    if (f) { addSticker(who, f, ts, m); return; }
+  }
   ts = ts || now();
   if (ts - lastTs > 300) timeSep(ts);
   lastTs = ts;
