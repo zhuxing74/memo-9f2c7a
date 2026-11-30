@@ -236,7 +236,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v30</div>
+    <div class="status" id="ver">版本 v31</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -916,7 +916,7 @@ async function extractFacts() {
     for (const l of lines) {
       if (l.length <= 60 && !memFacts.includes(l)) { memFacts.push(l); changed = true; }
     }
-    memFacts = memFacts.slice(-40);
+    memFacts = memFacts.slice(-30);
     if (changed) localStorage.setItem(FACTS_STORE, JSON.stringify(memFacts));
   } catch(e) {}
 }
@@ -1253,14 +1253,32 @@ async function callDS(messages) {
   return (c || '').trim();
 }
 
-function systemPrompt() {
+function scheduleForDay(offset) {
+  if (!scheduleData) return '';
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  const anchor = new Date(2026, 10, 30);
+  const day0 = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const weekNo = 14 + Math.floor((day0 - anchor) / 86400000 / 7);
+  const day = d.getDay() || 7;
+  const his = weekNo % 2 === 0 ? scheduleData.his.even : scheduleData.his.odd;
+  const hers = weekNo <= 14 ? scheduleData.hers.w14 : weekNo <= 16 ? scheduleData.hers.w15_16 : scheduleData.hers.w17;
+  const fmt = list => (list || []).filter(c => c.d === day).sort((a, b) => a.s.localeCompare(b.s))
+    .map(c => c.s + '-' + c.e + ' ' + c.n + (c.l ? '@' + c.l : '')).join('；') || '没课';
+  return (offset === 0 ? '今天' : '明天') + '（第' + weekNo + '周 周' + ['日', '一', '二', '三', '四', '五', '六'][day] + '）：她 ' + fmt(hers) + '；他 ' + fmt(his) + '。';
+}
+function systemPrompt(userText) {
   let extra = '';
   if (assetCounts.image || assetCounts.video || assetCounts.audio) {
     extra = '\n\n你手机里有 ' + assetCounts.image + ' 张自己的照片、' + assetCounts.video + ' 段视频、' + assetCounts.audio + ' 段语音素材，可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]。';
   }
   const memText = memFacts.length ? '\n\n【你记得的关于他的事】\n' + memFacts.map(x => '- ' + x).join('\n') : '';
   const sumText = chatSummary ? '\n\n【更早的聊天摘要】\n' + chatSummary : '';
-  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + sumText + memText + extra;
+  let schedText = '';
+  if (userText && /(课表|有什么课|有课吗|明天.{0,4}课|今天.{0,4}课|几点的课)/.test(userText)) {
+    schedText = '\n\n' + scheduleForDay(0) + scheduleForDay(1);
+  }
+  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + schedText + sumText + memText + extra;
 }
 
 async function send() {
@@ -1275,7 +1293,7 @@ async function send() {
   if (asksForPhoto(text)) photoRequested = true;
   moodFromText(text);
   userMsgCount++;
-  if (userMsgCount % 8 === 0) setTimeout(extractFacts, 1500);
+  if (userMsgCount % 12 === 0) setTimeout(extractFacts, 1500);
   if (busy) { pendingReply = true; return; }
   await replyOnce();
 }
@@ -1287,8 +1305,9 @@ async function replyOnce() {
   photoSentThisReply = false;
   showTyping();
   try {
-    const msgs = [{ role:'system', content: systemPrompt() }];
-    history.slice(-16).forEach(m => msgs.push({ role: m.who === 'eira' ? 'assistant' : 'user', content: ctxOf(m) }));
+    const lastUser = history.filter(m => m.who === 'me' && m.text).slice(-1)[0];
+    const msgs = [{ role:'system', content: systemPrompt(lastUser ? lastUser.text : '') }];
+    history.slice(-12).forEach(m => msgs.push({ role: m.who === 'eira' ? 'assistant' : 'user', content: ctxOf(m) }));
     let reply = await callDS(msgs);
     const hc = currentClassFor('hers');
     if (hc && /(图书馆|宿舍里|在床上|躺着|睡觉)/.test(reply)) {
@@ -1331,15 +1350,30 @@ async function replyOnce() {
   else scheduleProactive();
 }
 
+function proactiveState() {
+  const day = new Date().toDateString();
+  try {
+    const s = JSON.parse(localStorage.getItem('eira_pro_day') || '{}');
+    if (s.day === day) return s.count || 0;
+  } catch(e) {}
+  return 0;
+}
+function noteProactive() {
+  const day = new Date().toDateString();
+  localStorage.setItem('eira_pro_day', JSON.stringify({ day, count: proactiveState() + 1 }));
+}
 function scheduleProactive() {
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(proactive, 90000 + Math.random() * 120000);
+  idleTimer = setTimeout(proactive, 300000 + Math.random() * 300000);
 }
 async function proactive() {
   if (document.hidden || busy) { scheduleProactive(); return; }
   if (!localStorage.getItem(KEY_STORE)) { scheduleProactive(); return; }
+  const hh = new Date().getHours();
+  if (hh < 8 || hh >= 24) { scheduleProactive(); return; }
+  if (proactiveState() >= 12) { scheduleProactive(); return; }
   if (lastTs && now() - lastTs < 180) { scheduleProactive(); return; }
-  if (lastEiraTs && now() - lastEiraTs < 600) { scheduleProactive(); return; }
+  if (lastEiraTs && now() - lastEiraTs < 900) { scheduleProactive(); return; }
   busy = true;
   pendingReply = false;
   try {
@@ -1363,13 +1397,14 @@ async function proactive() {
       '3）问他在干嘛/下课没/吃饭没；\n' +
       '4）偶尔单独一行发 [照片]（如果你有素材）。\n' +
       '必须符合当前时间、周数和课表：他在上课就别问“在干嘛”问得太蠢；深夜就是宿舍、洗漱、困。不要重复她最近说过的话（最近说过：' + (recentEira || '无') + '）。只输出消息内容，每条一行。';
-    const reply = await callDS([{ role:'system', content: systemPrompt() }, { role:'user', content: prompt }]);
+    const reply = await callDS([{ role:'system', content: systemPrompt('') }, { role:'user', content: prompt }]);
     hideTyping();
     const parts = reply.split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
     for (let i = 0; i < parts.length; i++) {
       if (i) await sleep(900 + Math.random() * 900);
       await processReplyPart(parts[i]);
     }
+    noteProactive();
   } catch(e) { hideTyping(); }
   busy = false;
   if (pendingReply) { pendingReply = false; replyOnce(); }
@@ -1524,7 +1559,7 @@ async function decryptFile(url, pw) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function decryptPersona(pw) {
-  const d = await decryptFile('./persona.enc?v=29', pw);
+  const d = await decryptFile('./persona.enc?v=31', pw);
   return d.skill || '';
 }
 async function loadSchedule(pw) {
