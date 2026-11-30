@@ -222,6 +222,11 @@
     <button id="saveAsr">保存语音 Key</button>
     <div class="status" id="asrStatus"></div>
 
+    <h3>她的语音（用你的声音）</h3>
+    <p>开启后，她的回复会用你的音色合成语音。需要上面的硅基流动 Key；样本已加密存在 App 里。</p>
+    <button class="ghost" id="ttsBtn">语音回复：关</button>
+    <div class="status" id="ttsStatus"></div>
+
     <h3>她的照片 / 视频 / 语音素材（可选）</h3>
     <p>选一些她的照片、视频或语音。只存在你手机本地，不会上传，导出聊天记录也不包含这些文件。她聊天时会随机发。</p>
     <input id="assetFile" type="file" accept="image/*,video/*,audio/*" multiple>
@@ -247,7 +252,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v35</div>
+    <div class="status" id="ver">版本 v36</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -286,7 +291,9 @@ const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 E
 
 let skill = '';
 let scheduleData = null;
+let voiceSample = null;
 let rendering = false;
+const TTS_STORE = 'eira_tts';
 let history = [];
 let busy = false;
 let pendingReply = false;
@@ -989,6 +996,34 @@ async function extractFacts() {
   } catch(e) {}
 }
 
+async function synthesizeVoice(text) {
+  const key = localStorage.getItem(ASR_KEY);
+  if (!key || !voiceSample || !text) return null;
+  const r = await fetch('https://api.siliconflow.cn/v1/audio/speech', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+    body: JSON.stringify({
+      model: 'FunAudioLLM/CosyVoice2-0.5B',
+      input: text,
+      references: [{ audio: 'data:' + voiceSample.mime + ';base64,' + voiceSample.audio, text: voiceSample.text }],
+      response_format: 'mp3',
+      sample_rate: 24000
+    })
+  });
+  if (!r.ok) throw new Error('TTS ' + r.status);
+  return await r.blob();
+}
+async function sendEiraVoice(blob, text) {
+  const dur = await audioDuration(blob);
+  const mid = 'm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  try { await idbPut('media', mid, { blob, kind: 'audio', dur }); } catch(e) {}
+  const m = { who: 'eira', type: 'audio', mid, dur, ts: now() };
+  if (text) m.asr = text;
+  history.push(m);
+  saveHistory();
+  addAudio('eira', m);
+}
+
 async function transcribeAudio(blob) {
   const key = localStorage.getItem(ASR_KEY);
   if (!key || !blob) return '';
@@ -1457,9 +1492,34 @@ async function replyOnce() {
       const extra = Math.random() < 0.08 ? 4000 + Math.random() * 7000 : 0;
       await sleep(think + extra);
       hideTyping();
-      for (let i = 0; i < parts.length; i++) {
-        if (i) await sleep(900 + Math.random() * 1500);
-        await processReplyPart(parts[i]);
+      const ttsOn = localStorage.getItem(TTS_STORE) === '1' && voiceSample && localStorage.getItem(ASR_KEY);
+      if (ttsOn) {
+        const isTok = p => /^\[(照片|图片|视频|语音|表情)/.test(p);
+        const textParts = parts.filter(p => !isTok(p));
+        const tokParts = parts.filter(p => isTok(p));
+        const textAll = textParts.join('\n').trim();
+        let voiced = false;
+        if (textAll) {
+          try {
+            const blob = await synthesizeVoice(textAll);
+            if (blob) { await sendEiraVoice(blob, textAll); voiced = true; }
+          } catch(e) {}
+        }
+        if (!voiced) {
+          for (let i = 0; i < textParts.length; i++) {
+            if (i) await sleep(700 + Math.random() * 800);
+            await processReplyPart(textParts[i]);
+          }
+        }
+        for (let i = 0; i < tokParts.length; i++) {
+          if (i) await sleep(700 + Math.random() * 700);
+          await processReplyPart(tokParts[i]);
+        }
+      } else {
+        for (let i = 0; i < parts.length; i++) {
+          if (i) await sleep(900 + Math.random() * 1500);
+          await processReplyPart(parts[i]);
+        }
       }
       if (photoRequested && !photoSentThisReply && assetCounts.image > 0) {
         await sleep(700);
@@ -1566,6 +1626,7 @@ function openSettings() {
   $('#gistId').value = localStorage.getItem(GH_GIST) || '';
   updateAssetStatus();
   renderMemList();
+  updateTtsBtn();
   $('#settings').classList.add('show');
 }
 function closeSettings() { $('#settings').classList.remove('show'); }
@@ -1685,6 +1746,22 @@ $('#saveAsr').onclick = () => {
   if (v) localStorage.setItem(ASR_KEY, v);
   else localStorage.removeItem(ASR_KEY);
   $('#asrStatus').textContent = v ? '语音 Key 已保存' : '已清空';
+  updateTtsBtn();
+};
+function updateTtsBtn() {
+  const on = localStorage.getItem(TTS_STORE) === '1';
+  const btn = $('#ttsBtn');
+  if (btn) btn.textContent = '语音回复：' + (on ? '开' : '关');
+  const st = $('#ttsStatus');
+  if (st) {
+    if (!voiceSample) st.textContent = '声音样本没加载';
+    else if (!localStorage.getItem(ASR_KEY)) st.textContent = '还需要填上面的硅基流动 Key';
+    else st.textContent = '';
+  }
+}
+$('#ttsBtn').onclick = () => {
+  localStorage.setItem(TTS_STORE, localStorage.getItem(TTS_STORE) === '1' ? '0' : '1');
+  updateTtsBtn();
 };
 $('#assetFile').onchange = async e => {
   const files = [...e.target.files];
@@ -1720,6 +1797,9 @@ async function decryptPersona(pw) {
 }
 async function loadSchedule(pw) {
   try { scheduleData = await decryptFile('./schedule.enc?v=1', pw); } catch(e) { scheduleData = null; }
+}
+async function loadVoice(pw) {
+  try { voiceSample = await decryptFile('./voice.enc?v=1', pw); } catch(e) { voiceSample = null; }
 }
 
 let unlocked = false;
@@ -1779,6 +1859,7 @@ async function unlock(pw, silent) {
     const s = await decryptPersona(pw);
     if (!s) throw new Error('empty');
     await loadSchedule(pw);
+    await loadVoice(pw);
     skill = s;
     localStorage.setItem(PW_STORE, pw);
     $('#gate').classList.remove('show');
