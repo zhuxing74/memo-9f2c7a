@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v68</div>
+    <div class="status" id="ver">版本 v69</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -550,6 +550,7 @@ function cleanAsr(t) {
     .replace(/\[(你|他)发了一段语音(，说的是：|：)?/g, '')
     .replace(/[（(](你|他)(刚才)?的?语音内容(是)?[：:]?/g, '')
     .replace(/[\]）)]/g, '')
+    .replace(/\[(表情|照片|图片|视频|语音)[^\]]*\]/g, '')
     .trim();
 }
 function sanitizeVoicePart(s) {
@@ -1922,10 +1923,11 @@ async function replyOnce() {
       const askedVoice = !!(lastUser && /(语音|发.{0,3}音|说话|声音)/.test(lastUser.text || ''));
       const wantVoice = ttsOn && (askedVoice || Math.random() < 0.3);
       if (wantVoice) {
-        const isTok = p => /^\[(照片|图片|视频|语音|表情)/.test(p);
-        const textParts = parts.filter(p => !isTok(p));
-        const tokParts = parts.filter(p => isTok(p) && !/^\[语音\]/.test(p));
-        let textAll = textParts.join('。').trim();
+        const tokenRe = /\[(表情|照片|图片|视频|语音)[^\]]*\]/g;
+        const allTokens = (reply.match(tokenRe) || []);
+        const textParts = parts.map(p => p.replace(tokenRe, '').trim()).filter(Boolean);
+        const tokParts = allTokens.filter(t => !/^\[语音\]/.test(t));
+        let textAll = textParts.join('。').replace(/[。\s]+/g, '。').trim();
         if (!textAll && parts.some(p => /^\[语音\]/.test(p))) textAll = '咋啦';
         let voiced = false;
         if (textAll) {
