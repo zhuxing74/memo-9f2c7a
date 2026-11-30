@@ -285,7 +285,7 @@
       <option value="silicon">硅基流动 CosyVoice2</option>
       <option value="doubao">豆包（Worker）</option>
     </select>
-    <input id="doubaoUrl" placeholder="https://eira-9508.572069206z.workers.dev" autocomplete="off">
+    <input id="doubaoUrl" placeholder="https://....tencentscf.com" autocomplete="off">
     <select id="doubaoVoice" style="width:100%;height:44px;border:.5px solid #ccc;border-radius:8px;padding:0 10px;font-size:14px;background:#fff;margin-bottom:8px">
       <option value="saturn_zh_female_keainvsheng_tob">可爱女生</option>
       <option value="saturn_zh_female_tiaopigongzhu_tob">调皮公主</option>
@@ -319,7 +319,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v48</div>
+    <div class="status" id="ver">版本 v49</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1123,7 +1123,8 @@ function ttsOnNow() {
 }
 async function synthesizeVoice(text) {
   if (ttsBackend() === 'doubao') {
-    const base = (localStorage.getItem('eira_doubao_url') || 'https://eira-9508.572069206z.workers.dev').replace(/\/+$/, '');
+    const base = (localStorage.getItem('eira_doubao_url') || '').replace(/\/+$/, '');
+    if (!base) throw new Error('请先在设置里填豆包 URL');
     const speaker = localStorage.getItem('eira_doubao_voice') || 'saturn_zh_female_keainvsheng_tob';
     const r = await fetch(base + '/tts', {
       method: 'POST',
@@ -1914,7 +1915,7 @@ function openSettings() {
   $('#asrKey').value = localStorage.getItem(ASR_KEY) || '';
   $('#ttsModel').value = localStorage.getItem('eira_tts_model') || 'FunAudioLLM/CosyVoice2-0.5B';
   $('#ttsBackend').value = localStorage.getItem('eira_tts_backend') || 'silicon';
-  $('#doubaoUrl').value = localStorage.getItem('eira_doubao_url') || 'https://eira-9508.572069206z.workers.dev';
+  $('#doubaoUrl').value = localStorage.getItem('eira_doubao_url') || '';
   $('#doubaoVoice').value = localStorage.getItem('eira_doubao_voice') || 'saturn_zh_female_keainvsheng_tob';
   $('#notifyStatus').textContent = ('Notification' in window)
     ? (Notification.permission === 'granted' ? '已开启' : Notification.permission === 'denied' ? '已被拒绝，去浏览器设置里改' : '未开启')
