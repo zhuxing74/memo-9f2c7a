@@ -226,7 +226,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v27</div>
+    <div class="status" id="ver">版本 v29</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -247,6 +247,7 @@ const $ = s => document.querySelector(s);
 const chat = $('#chat'), txt = $('#txt'), sendBtn = $('#send'), sub = $('#sub');
 const KEY_STORE = 'eira_ds_key';
 const HIST_STORE = 'eira_history_v1';
+const FACTS_STORE = 'eira_facts_v1';
 const GH_TOKEN = 'eira_gh_token';
 const GH_GIST = 'eira_gh_gist';
 const PW_STORE = 'eira_pw';
@@ -260,9 +261,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const now = () => Math.floor(Date.now() / 1000);
 
 const MODE_TEXT = '【恋爱中】现在是 2026 年 10 月，你们正在谈恋爱，关系很好。你只知道 2026 年 10 月及以前发生的事，不知道未来会发生什么；不要提分开、分手、离开、删除，也不要暗示。你叫他宝宝/乖娃/修勾，会撒娇、会逗他、会深夜陪他。但保持你的棱角，不要变成无条件温柔的恋爱脑。';
-const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。他发的照片/视频你会看到内容描述（消息里写着“他发了一张图片/一段视频，内容：……”），像真的看到一样自然回应，不要复述描述。严格按【当前时间】判断她现在在干什么，不要中午说早八、下午说刚起床。你也可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]（他让你发、聊到自拍/照片、或者你心情好想发的时候；不要频繁，一次最多一个），不要解释这个标记。';
+const RULES = '\n\n你正在一个手机聊天界面里扮演 Eira。只输出 Eira 的聊天消息：1-4 条，每条一行。不要解释、不要旁白、不要动作描写、不要提自己是 AI 或模型。你非常爱发表情包，但不要每句都发；需要发表情时，单独一行写 [表情:开心]（可选：开心/无语/生气/委屈/震惊/疑惑/得意/害羞/困/收到/可爱）。根据语境挑，一次最多连发 2 个。他发的照片/视频你会看到内容描述（消息里写着“他发了一张图片/一段视频，内容：……”），像真的看到一样自然回应，不要复述描述。严格按【当前时间】判断她现在在干什么，不要中午说早八、下午说刚起床。真实感：你不是每句都秒回、都热情；上课/忙的时候回复更短，偶尔只回“？”“哦”“行”；不要反复用同一个口头禅或同一个话题。你也可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]（他让你发、聊到自拍/照片、或者你心情好想发的时候；不要频繁，一次最多一个），不要解释这个标记。';
 
 let skill = '';
+let scheduleData = null;
 let history = [];
 let busy = false;
 let pendingReply = false;
@@ -277,6 +279,10 @@ let pendingQuote = null;
 let lastLongPress = 0;
 let photoRequested = false;
 let photoSentThisReply = false;
+let memFacts = [];
+let userMsgCount = 0;
+let moodScore = 0, moodReason = '', moodTs = 0;
+const MOOD_STORE = 'eira_mood_v1';
 
 function saveHistory() {
   try { localStorage.setItem(HIST_STORE, JSON.stringify(history.slice(-300))); } catch(e) {}
@@ -289,6 +295,17 @@ function fmt(t) {
   const d = new Date(t * 1000);
   return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
 }
+function toMin(t) {
+  const a = String(t).split(':').map(Number);
+  return a[0] * 60 + a[1];
+}
+function classAt(list, day, mins) {
+  if (!Array.isArray(list)) return null;
+  return list.find(c => c.d === day && mins >= toMin(c.s) && mins < toMin(c.e)) || null;
+}
+function classText(c) {
+  return c ? c.n + (c.l ? '@' + c.l : '') + '（' + c.s + '-' + c.e + '）' : '没课';
+}
 function timeContext() {
   const d = new Date();
   const hh = d.getHours();
@@ -298,7 +315,25 @@ function timeContext() {
   const anchor = new Date(2026, 10, 30);
   const today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const weekNo = 14 + Math.floor((today - anchor) / 86400000 / 7);
-  return '【当前时间】第' + weekNo + '周 ' + week + ' ' + time + '（' + period + '）。你说话必须符合这个时间：下午/晚上不要提“早八”“刚起床”；该上课就上课，该吃饭就吃饭，深夜就是宿舍、洗漱、困。按课表判断谁现在有课。';
+  let sched = '';
+  try {
+    if (scheduleData) {
+      const day = d.getDay() || 7;
+      const mins = hh * 60 + d.getMinutes();
+      const hisList = weekNo % 2 === 0 ? scheduleData.his.even : scheduleData.his.odd;
+      const hersList = weekNo <= 14 ? scheduleData.hers.w14 : weekNo <= 16 ? scheduleData.hers.w15_16 : scheduleData.hers.w17;
+      sched = '她现在' + (classAt(hersList, day, mins) ? '正在上课：' + classText(classAt(hersList, day, mins)) : '没课') +
+              '；他现在' + (classAt(hisList, day, mins) ? '正在上课：' + classText(classAt(hisList, day, mins)) : '没课') + '。';
+    }
+  } catch(e) { sched = ''; }
+  let state = '';
+  const dom = d.getDate();
+  if (dom >= 27 || dom <= 4) state += '她可能在生理期（每月末到次月初），肚子不舒服、情绪低、不想动。';
+  if (hh >= 23 || hh < 2) state += '她已经在宿舍床上，困了，回复短。';
+  else if (hh < 6) state += '她在睡觉或失眠。';
+  else if (hh < 9) state += '她刚醒或在洗漱。';
+  return '【当前时间】第' + weekNo + '周 ' + week + ' ' + time + '（' + period + '）。' + sched + state +
+    '你说话必须符合这个时间：下午/晚上不要提“早八”“刚起床”；该上课就上课，该吃饭就吃饭，深夜就是宿舍、洗漱、困。他问你在干嘛时按课表回答，正在上课就说在上课，不要随口说图书馆。';
 }
 function timeSep(t) {
   const el = document.createElement('div');
@@ -336,6 +371,30 @@ function addSys(text) {
   el.className = 'sys'; el.textContent = text;
   chat.appendChild(el); chat.scrollTop = chat.scrollHeight;
   return el;
+}
+function saveMood() {
+  try { localStorage.setItem(MOOD_STORE, JSON.stringify({ score: moodScore, reason: moodReason, ts: Date.now() })); } catch(e) {}
+}
+function bumpMood(delta, reason) {
+  moodScore = Math.max(-2, Math.min(2, moodScore + delta));
+  if (reason) moodReason = reason;
+  saveMood();
+}
+function moodContext() {
+  const label = moodScore <= -2 ? '很不高兴' : moodScore === -1 ? '有点不高兴' : moodScore === 0 ? '平静' : moodScore === 1 ? '心情不错' : '很开心';
+  const dom = new Date().getDate();
+  const period = (dom >= 27 || dom <= 4) ? '（可能正在生理期，肚子不舒服）' : '';
+  return '【她现在的心情】' + label + (moodReason ? '（' + moodReason + '）' : '') + period +
+    '。回复要符合心情，不要无缘无故特别热情；不高兴时可以短一点、冷一点。';
+}
+function moodFromText(t) {
+  if (/(烦|生气|吵架|滚|随便|不理|讨厌|失望)/.test(t)) bumpMood(-1, '刚有点不愉快');
+  else if (/(对不起|错了|道歉)/.test(t)) moodReason = '在等你哄';
+  else if (/(宝宝|爱你|想你|乖|好看|可爱|夸|棒)/.test(t)) bumpMood(1, '被哄得开心');
+}
+function moodFromReply(t) {
+  if (/(烦|无语|服了|生气|随便你|没必要)/.test(t)) bumpMood(-1, '有点不爽');
+  else if (/(哈哈|笑死|窝趣|爱你|宝宝|开心)/.test(t)) bumpMood(1, '聊得开心');
 }
 function asksForPhoto(t) {
   return /(发|来|看|要|给).{0,5}(照片|自拍|图片|图)|看看你|你长啥样|自拍/.test(t || '');
@@ -801,6 +860,24 @@ function showMsgMenu(row, x, y) {
   menu.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
 }
 
+async function extractFacts() {
+  if (!skill || !localStorage.getItem(KEY_STORE)) return;
+  const recent = history.slice(-24).map(m => (m.who === 'eira' ? 'Eira：' : '他：') + ctxOf(m)).join('\n');
+  try {
+    const out = await callDS([
+      { role: 'system', content: '你是一个记忆提取器。从聊天里提取关于“他”的、以后还有用的事实：喜好、习惯、计划、重要日期、家人朋友、学校的事。每条一行，最多5条，不要重复已有记忆，不要编。没有就只输出：无' },
+      { role: 'user', content: '已有记忆：\n' + (memFacts.join('\n') || '无') + '\n\n聊天：\n' + recent }
+    ]);
+    const lines = out.split(/\n+/).map(s => s.replace(/^[-*]\s*/, '').trim()).filter(Boolean).filter(s => s !== '无');
+    let changed = false;
+    for (const l of lines) {
+      if (l.length <= 60 && !memFacts.includes(l)) { memFacts.push(l); changed = true; }
+    }
+    memFacts = memFacts.slice(-40);
+    if (changed) localStorage.setItem(FACTS_STORE, JSON.stringify(memFacts));
+  } catch(e) {}
+}
+
 async function transcribeAudio(blob) {
   const key = localStorage.getItem(ASR_KEY);
   if (!key || !blob) return '';
@@ -1109,7 +1186,8 @@ function systemPrompt() {
   if (assetCounts.image || assetCounts.video || assetCounts.audio) {
     extra = '\n\n你手机里有 ' + assetCounts.image + ' 张自己的照片、' + assetCounts.video + ' 段视频、' + assetCounts.audio + ' 段语音素材，可以在合适的时候单独一行发 [照片]、[视频] 或 [语音]。';
   }
-  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + extra;
+  const memText = memFacts.length ? '\n\n【你记得的关于他的事】\n' + memFacts.map(x => '- ' + x).join('\n') : '';
+  return skill + '\n\n' + MODE_TEXT + RULES + '\n' + timeContext() + '\n' + moodContext() + memText + extra;
 }
 
 async function send() {
@@ -1122,6 +1200,9 @@ async function send() {
   if (pendingQuote) { m.quote = pendingQuote; clearQuote(); }
   history.push(m); saveHistory(); addMsg('me', text, m.ts, m);
   if (asksForPhoto(text)) photoRequested = true;
+  moodFromText(text);
+  userMsgCount++;
+  if (userMsgCount % 8 === 0) setTimeout(extractFacts, 1500);
   if (busy) { pendingReply = true; return; }
   await replyOnce();
 }
@@ -1151,6 +1232,7 @@ async function replyOnce() {
         await sendAsset('image');
       }
       photoRequested = false;
+      moodFromReply(reply);
     } else {
       hideTyping();
       photoRequested = false;
@@ -1340,17 +1422,23 @@ $('#clearAssets').onclick = clearAssets;
 
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
-async function decryptPersona(pw) {
-  const r = await fetch('./persona.enc?v=25', { cache: 'no-cache' });
-  if (!r.ok) throw new Error('persona missing');
+async function decryptFile(url, pw) {
+  const r = await fetch(url, { cache: 'no-cache' });
+  if (!r.ok) throw new Error('missing ' + url);
   const enc = await r.json();
   const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey(
     { name: 'PBKDF2', salt: b64bytes(enc.salt), iterations: enc.iter || 250000, hash: 'SHA-256' },
     km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64bytes(enc.iv) }, key, b64bytes(enc.ct));
-  const d = JSON.parse(new TextDecoder().decode(pt));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function decryptPersona(pw) {
+  const d = await decryptFile('./persona.enc?v=29', pw);
   return d.skill || '';
+}
+async function loadSchedule(pw) {
+  try { scheduleData = await decryptFile('./schedule.enc?v=1', pw); } catch(e) { scheduleData = null; }
 }
 
 let unlocked = false;
@@ -1361,6 +1449,15 @@ async function start() {
   if (localStorage.getItem(GH_TOKEN) && localStorage.getItem(GH_GIST)) {
     try { await ghPull(); } catch(e) {}
   }
+  try { memFacts = JSON.parse(localStorage.getItem(FACTS_STORE) || '[]'); } catch(e) { memFacts = []; }
+  try {
+    const md = JSON.parse(localStorage.getItem(MOOD_STORE) || '{}');
+    moodScore = md.score || 0; moodReason = md.reason || ''; moodTs = md.ts || 0;
+    if (moodTs) {
+      const hrs = (Date.now() - moodTs) / 3600000;
+      if (hrs > 2) moodScore = Math.round(moodScore * Math.max(0, 1 - hrs / 6));
+    }
+  } catch(e) {}
   try {
     const rs = await fetch('./stickers.json', { cache: 'force-cache' });
     stickerManifest = await rs.json();
@@ -1380,6 +1477,7 @@ async function unlock(pw, silent) {
   try {
     const s = await decryptPersona(pw);
     if (!s) throw new Error('empty');
+    await loadSchedule(pw);
     skill = s;
     localStorage.setItem(PW_STORE, pw);
     $('#gate').classList.remove('show');

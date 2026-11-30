@@ -1,9 +1,10 @@
-const CACHE = 'eira-app-v27';
+const CACHE = 'eira-app-v29';
 const ROOT = new URL('./', self.location.href).href;
 const ASSETS = [
   ROOT,
   ROOT + 'index.html',
-  ROOT + 'persona.enc?v=25',
+  ROOT + 'persona.enc?v=29',
+  ROOT + 'schedule.enc?v=1',
   ROOT + 'stickers.json',
   ROOT + 'manifest.webmanifest',
   ROOT + 'icon.jpg'
@@ -39,7 +40,7 @@ self.addEventListener('fetch', e => {
     );
     return;
   }
-  if (u.pathname.endsWith('/persona.enc')) {
+  if (u.pathname.endsWith('/persona.enc') || u.pathname.endsWith('/schedule.enc')) {
     e.respondWith(
       fetch(e.request).then(r => {
         const copy = r.clone();
