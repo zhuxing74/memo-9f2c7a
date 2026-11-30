@@ -226,7 +226,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v26</div>
+    <div class="status" id="ver">版本 v27</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -1168,13 +1168,13 @@ async function replyOnce() {
 
 function scheduleProactive() {
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(proactive, 180000 + Math.random() * 180000);
+  idleTimer = setTimeout(proactive, 90000 + Math.random() * 120000);
 }
 async function proactive() {
   if (document.hidden || busy) { scheduleProactive(); return; }
   if (!localStorage.getItem(KEY_STORE)) { scheduleProactive(); return; }
-  if (lastTs && now() - lastTs < 240) { scheduleProactive(); return; }
-  if (lastEiraTs && now() - lastEiraTs < 1200) { scheduleProactive(); return; }
+  if (lastTs && now() - lastTs < 180) { scheduleProactive(); return; }
+  if (lastEiraTs && now() - lastEiraTs < 600) { scheduleProactive(); return; }
   busy = true;
   pendingReply = false;
   try {
@@ -1190,15 +1190,19 @@ async function proactive() {
     else if (hh < 12) timeCtx = '现在是上午，她可能在上课。';
     else if (hh < 18) timeCtx = '现在是下午，她可能在上课、辩论队或忙自己的事。';
     else timeCtx = '现在是晚上，她可能刚忙完或准备休息。';
-    const recentEira = history.filter(m => m.who === 'eira').slice(-3).map(m => ctxOf(m)).join(' / ');
-    const prompt = '聊天记录：\n' + recent + '\n\n你们已经有一段时间没说话了。现在是 ' + time + '。' + timeCtx +
-      ' Eira 想主动发消息给他。请以 Eira 的身份主动发 1-3 条消息：可以是吐槽生活里的糟心事（早八、食堂、室友、宿管、快递、天气、体测、作业、辩论队/备赛等，但注意时间），分享一个刚刷到的视频，或者问他在干嘛。' +
-      '不要重复她最近说过的话（最近说过：' + (recentEira || '无') + '）；如果最近刚吐槽过辩论队，就换一个话题。只输出消息内容，每条一行。';
+    const recentEira = history.filter(m => m.who === 'eira').slice(-5).map(m => ctxOf(m)).join(' / ');
+    const prompt = '聊天记录：\n' + recent + '\n\n你们已经有一段时间没说话了。' + timeContext() + '\n' + timeCtx +
+      ' Eira 想主动发消息给他。请以 Eira 的身份主动发 1-3 条短消息，从下面挑一种，不要每次都一样：\n' +
+      '1）分享一件刚发生的小事：上课/食堂/宿舍/快递/排队/天气/路上/刷到的视频/追剧/买的东西/化妆/眼睛不舒服/爬六楼/迷路；\n' +
+      '2）吐槽：早八、食堂、室友、宿管、快递、洗衣机、体测、作业、考试、生理期、睡不着、家里人、辩论队/备赛——不要每次都吐槽辩论队；\n' +
+      '3）问他在干嘛/下课没/吃饭没；\n' +
+      '4）偶尔单独一行发 [照片]（如果你有素材）。\n' +
+      '必须符合当前时间、周数和课表：他在上课就别问“在干嘛”问得太蠢；深夜就是宿舍、洗漱、困。不要重复她最近说过的话（最近说过：' + (recentEira || '无') + '）。只输出消息内容，每条一行。';
     const reply = await callDS([{ role:'system', content: systemPrompt() }, { role:'user', content: prompt }]);
     hideTyping();
     const parts = reply.split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
     for (let i = 0; i < parts.length; i++) {
-      if (i) await sleep(600);
+      if (i) await sleep(900 + Math.random() * 900);
       await processReplyPart(parts[i]);
     }
   } catch(e) { hideTyping(); }
