@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v72</div>
+    <div class="status" id="ver">版本 v73</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -551,6 +551,7 @@ function cleanAsr(t) {
     .replace(/[（(](你|他)(刚才)?的?语音内容(是)?[：:]?/g, '')
     .replace(/[\]）)]/g, '')
     .replace(/\[(表情|照片|图片|视频|语音)[^\]]*\]/g, '')
+    .replace(/\[(表情|照片|图片|视频|语音)[^\]]*$/g, '')
     .trim();
 }
 function fixTokenLine(s) {
@@ -2324,7 +2325,7 @@ async function decryptFile(url, pw) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function decryptPersona(pw) {
-  const d = await decryptFile('./persona.enc?v=45', pw);
+  const d = await decryptFile('./persona.enc?v=73', pw);
   return d.skill || '';
 }
 async function loadSchedule(pw) {
