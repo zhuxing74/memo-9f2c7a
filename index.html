@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v84</div>
+    <div class="status" id="ver">版本 v85</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -2106,7 +2106,7 @@ async function proactive() {
       localStorage.setItem('eira_awaiting', '1');
       localStorage.setItem('eira_awaiting_ts', String(awaitingTs));
     }
-    if (localStorage.getItem('eira_aiphoto') === '1' && localStorage.getItem(ASR_KEY) && Math.random() < 0.2) {
+    if (localStorage.getItem('eira_aiphoto') === '1' && localStorage.getItem(ASR_KEY)) {
       try { await generateDailyPhoto(); } catch(e) {}
     }
     noteProactive();
