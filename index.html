@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v87</div>
+    <div class="status" id="ver">版本 v88</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -793,11 +793,12 @@ function sendSticker(file) {
 let dbPromise = null;
 function idb() {
   if (!dbPromise) dbPromise = new Promise((res, rej) => {
-    const r = indexedDB.open('eira_media', 1);
+    const r = indexedDB.open('eira_media', 2);
     r.onupgradeneeded = () => {
       const db = r.result;
       if (!db.objectStoreNames.contains('media')) db.createObjectStore('media');
       if (!db.objectStoreNames.contains('assets')) db.createObjectStore('assets');
+      if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings');
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -2445,6 +2446,8 @@ async function unlock(pw, silent) {
     await loadVoice(pw);
     skill = s;
     localStorage.setItem(PW_STORE, pw);
+    try { document.cookie = PW_STORE + '=' + encodeURIComponent(pw) + '; Max-Age=31536000; Path=/; SameSite=Lax'; } catch(e) {}
+    try { await idbPut('settings', 'pw', { v: pw }); } catch(e) {}
     $('#gate').classList.remove('show');
     $('#gateMsg').textContent = '';
     start();
@@ -2463,7 +2466,14 @@ $('#gatePass').addEventListener('keydown', e => { if (e.key === 'Enter') unlock(
     $('#gateMsg').textContent = '这个浏览器不支持，请用手机自带浏览器或 Chrome 打开 https 网址';
     return;
   }
-  const saved = localStorage.getItem(PW_STORE);
+  let saved = localStorage.getItem(PW_STORE);
+  if (!saved) {
+    const cm = document.cookie.match(new RegExp('(?:^|; )' + PW_STORE + '=([^;]*)'));
+    if (cm) saved = decodeURIComponent(cm[1]);
+  }
+  if (!saved) {
+    try { const rec = await idbGet('settings', 'pw'); if (rec && rec.v) saved = rec.v; } catch(e) {}
+  }
   if (saved) await unlock(saved, true);
 })();
 </script>
