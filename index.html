@@ -316,7 +316,7 @@
     <div class="status" id="doubaoStatus"></div>
 
     <h3>AI 日常照</h3>
-    <p>她主动发消息时，约 20% 概率配一张生成的生活照（无人物、不露脸）。用硅基流动 Key，按张计费。</p>
+    <p>她主动发消息时，约 50% 概率配一张生成的生活照（无人物、不露脸）。用硅基流动 Key，按张计费。</p>
     <button class="ghost" id="aiPhotoBtn">AI 日常照：关</button>
     <div class="status" id="aiPhotoStatus"></div>
 
@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v85</div>
+    <div class="status" id="ver">版本 v86</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -2106,7 +2106,7 @@ async function proactive() {
       localStorage.setItem('eira_awaiting', '1');
       localStorage.setItem('eira_awaiting_ts', String(awaitingTs));
     }
-    if (localStorage.getItem('eira_aiphoto') === '1' && localStorage.getItem(ASR_KEY)) {
+    if (localStorage.getItem('eira_aiphoto') === '1' && localStorage.getItem(ASR_KEY) && Math.random() < 0.5) {
       try { await generateDailyPhoto(); } catch(e) {}
     }
     noteProactive();
