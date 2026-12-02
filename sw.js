@@ -1,9 +1,9 @@
-const CACHE = 'eira-app-v83';
+const CACHE = 'eira-app-v84';
 const ROOT = new URL('./', self.location.href).href;
 const ASSETS = [
   ROOT,
   ROOT + 'index.html',
-  ROOT + 'persona.enc?v=81',
+  ROOT + 'persona.enc?v=84',
   ROOT + 'schedule.enc?v=1',
   ROOT + 'voice.enc?v=5',
   ROOT + 'stickers.json',

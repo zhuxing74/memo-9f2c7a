@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v83</div>
+    <div class="status" id="ver">版本 v84</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -2367,7 +2367,7 @@ async function decryptFile(url, pw) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function decryptPersona(pw) {
-  const d = await decryptFile('./persona.enc?v=81', pw);
+  const d = await decryptFile('./persona.enc?v=84', pw);
   return d.skill || '';
 }
 async function loadSchedule(pw) {
