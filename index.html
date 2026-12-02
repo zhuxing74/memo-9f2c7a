@@ -1571,9 +1571,12 @@ function ctxOf(m) {
     base = c ? (m.who === 'eira' ? '[你发了一个' + c + '表情包]' : '[他发了一个' + c + '表情包]') : '[表情]';
   }
   else if (m.type === 'image' || m.type === 'video') {
-    const who = m.who === 'eira' ? '你' : '他';
-    base = m.desc ? '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + '，内容：' + m.desc + ']'
-                  : '[' + who + '发了一张' + (m.type === 'video' ? '视频' : '图片') + ']';
+    if (m.who === 'eira') {
+      base = '[你发了一张' + (m.type === 'video' ? '自己的视频' : '自己的照片') + '，是在跟他分享你的日常]';
+    } else {
+      base = m.desc ? '[他发了一张' + (m.type === 'video' ? '视频' : '图片') + '，内容：' + m.desc + ']'
+                    : '[他发了一张' + (m.type === 'video' ? '视频' : '图片') + ']';
+    }
   } else if (m.type === 'audio') {
     base = m.asr ? m.asr : '[语音]';
   } else if (m.douyin) {
