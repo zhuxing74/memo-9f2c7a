@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v88</div>
+    <div class="status" id="ver">版本 v89</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -513,7 +513,13 @@ function timeContext() {
   let state = classState;
   const dom = d.getDate();
   if (dom >= 27 || dom <= 4) state += '她可能在生理期（每月末到次月初），偶尔有点不舒服，但不是天天疼，不要总说肚子疼。';
-  if (hh >= 23 || hh < 2) state += '她已经在宿舍床上，困了，回复短。';
+  const minsNow = hh * 60 + d.getMinutes();
+  const dayNow = d.getDay();
+  const lightsOut = (dayNow >= 1 && dayNow <= 4 && minsNow >= 23 * 60) ||
+    ((dayNow === 5 || dayNow === 6) && minsNow >= 23 * 60 + 30) ||
+    (dayNow === 0 && minsNow >= 23 * 60);
+  if (lightsOut) state += '宿舍已经熄灯，她在床上，可能快睡了，回复短。';
+  else if (hh >= 23 || hh < 2) state += '她已经在宿舍床上，困了，回复短。';
   else if (hh < 6) state += '她在睡觉或失眠。';
   else if (hh < 9) state += '她刚醒或在洗漱。';
   const lastHer = history.filter(m => m.who === 'eira').slice(-1)[0];
@@ -2373,7 +2379,7 @@ async function decryptFile(url, pw) {
   return JSON.parse(new TextDecoder().decode(pt));
 }
 async function decryptPersona(pw) {
-  const d = await decryptFile('./persona.enc?v=84', pw);
+  const d = await decryptFile('./persona.enc?v=89', pw);
   return d.skill || '';
 }
 async function loadSchedule(pw) {
