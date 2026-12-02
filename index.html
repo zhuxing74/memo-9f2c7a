@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v82</div>
+    <div class="status" id="ver">版本 v83</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -403,6 +403,8 @@ let lastLongPress = 0;
 let photoRequested = false;
 let photoSentThisReply = false;
 let callActive = false, callTimer = null, callStart = 0, callMuted = false, callSpeakerOn = true, callBtOn = false;
+let actionState = null;
+const ACTION_DURS = { '洗头': 15, '洗澡': 30, '吃饭': 30, '上课': 90, '取快递': 20, '洗漱': 15, '睡觉': 480, '学习': 60, '出门': 60 };
 let callAudio = null, callRecObj = null, callChunks = [], callStream = null, callRecStart = 0, callWantStop = false;
 let callConnected = false;
 let memFacts = [];
@@ -472,6 +474,14 @@ function classAt(list, day, mins) {
 function classText(c) {
   return c ? c.n + (c.l ? '@' + c.l : '') + '（' + c.s + '-' + c.e + '）' : '没课';
 }
+function noteAction(text) {
+  const t = String(text || '');
+  const m = t.match(/(?:去|在|要|准备)(洗头|洗澡|吃饭|上课|取快递|洗漱|睡觉|学习|出门)/);
+  if (!m) return;
+  const name = m[1];
+  actionState = { name, start: Date.now(), dur: ACTION_DURS[name] || 30 };
+  try { localStorage.setItem('eira_action', JSON.stringify(actionState)); } catch(e) {}
+}
 function timeContext() {
   const d = new Date();
   const hh = d.getHours();
@@ -509,7 +519,17 @@ function timeContext() {
   const lastHer = history.filter(m => m.who === 'eira').slice(-1)[0];
   const sinceMin = lastHer ? Math.max(0, Math.round((Date.now() / 1000 - lastHer.ts) / 60)) : null;
   const sinceText = sinceMin === null ? '' : '距你上一条消息 ' + sinceMin + ' 分钟。';
-  return '【当前时间】第' + weekNo + '周 ' + week + ' ' + time + '（' + period + '）。' + sched + state + sinceText +
+  let actionText = '';
+  if (actionState) {
+    const mins = Math.round((Date.now() - actionState.start) / 60000);
+    if (mins < actionState.dur) {
+      actionText = '你正在' + actionState.name + '（已经 ' + mins + ' 分钟），还没做完，不要说你已经做完或在别处。';
+    } else {
+      actionState = null;
+      try { localStorage.removeItem('eira_action'); } catch(e) {}
+    }
+  }
+  return '【当前时间】第' + weekNo + '周 ' + week + ' ' + time + '（' + period + '）。' + sched + state + sinceText + actionText +
     '你说话必须符合这个时间：下午/晚上不要提“早八”“刚起床”；该上课就上课，该吃饭就吃饭，深夜就是宿舍、洗漱、困。他问你在干嘛时按课表回答，正在上课就说在上课，不要随口说图书馆。';
 }
 function timeSep(t) {
@@ -2004,6 +2024,7 @@ async function replyOnce() {
       }
       photoRequested = false;
       moodFromReply(reply);
+      noteAction(reply);
       maybeSummarize();
     } else {
       hideTyping();
@@ -2379,6 +2400,7 @@ async function start() {
       if (hrs > 2) moodScore = Math.round(moodScore * Math.max(0, 1 - hrs / 6));
     }
   } catch(e) {}
+  try { actionState = JSON.parse(localStorage.getItem('eira_action') || 'null'); } catch(e) { actionState = null; }
   awaitingReply = localStorage.getItem('eira_awaiting') === '1';
   awaitingTs = parseInt(localStorage.getItem('eira_awaiting_ts') || '0', 10) || 0;
   if (awaitingReply && Date.now() - awaitingTs > 12 * 3600000) {
