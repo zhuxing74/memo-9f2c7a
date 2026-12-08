@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v91</div>
+    <div class="status" id="ver">版本 v92</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -475,6 +475,16 @@ function classAt(list, day, mins) {
 function classText(c) {
   return c ? c.n + (c.l ? '@' + c.l : '') + '（' + c.s + '-' + c.e + '）' : '没课';
 }
+function historyTime(ts) {
+  const d = new Date(ts * 1000);
+  const now = new Date();
+  const p = n => String(n).padStart(2, '0');
+  const hm = p(d.getHours()) + ':' + p(d.getMinutes());
+  if (d.toDateString() === now.toDateString()) return hm;
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return '昨天 ' + hm;
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm;
+}
 function noteAction(text) {
   const t = String(text || '');
   const m = t.match(/(?:去|在|要|准备)(洗头|洗澡|吃饭|上课|取快递|洗漱|睡觉|学习|出门)/);
@@ -552,7 +562,8 @@ function timeContext() {
       try { localStorage.removeItem('eira_action'); } catch(e) {}
     }
   }
-  return '【当前时间】第' + weekNo + '周 ' + week + ' ' + time + '（' + period + '）。' + sched + state + sinceText + meetText + actionText +
+  const dateText = (d.getMonth() + 1) + '月' + d.getDate() + '日 ';
+  return '【当前时间】' + dateText + '第' + weekNo + '周 ' + week + ' ' + time + '（' + period + '）。' + sched + state + sinceText + meetText + actionText +
     '你说话必须符合这个时间：下午/晚上不要提“早八”“刚起床”；该上课就上课，该吃饭就吃饭，深夜就是宿舍、洗漱、困。他问你在干嘛时按课表回答，正在上课就说在上课，不要随口说图书馆。';
 }
 function timeSep(t) {
@@ -1988,7 +1999,7 @@ async function replyOnce() {
     const msgs = [{ role:'system', content: systemPrompt(lastUser ? lastUser.text : '') }];
     history.slice(-16).forEach(m => msgs.push({
       role: m.who === 'eira' ? 'assistant' : 'user',
-      content: (m.who === 'eira' ? '你：' : '他：') + ctxOf(m)
+      content: (m.who === 'eira' ? '你' : '他') + '[' + historyTime(m.ts) + ']：' + ctxOf(m)
     }));
     let reply = await callDS(msgs);
     const hc = currentClassFor('hers');
