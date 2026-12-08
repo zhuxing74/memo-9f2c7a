@@ -345,7 +345,7 @@
     <input id="importFile" type="file" accept=".json,application/json" style="display:none">
 
     <button class="ghost" id="forceUpdate">强制更新</button>
-    <div class="status" id="ver">版本 v92</div>
+    <div class="status" id="ver">版本 v93</div>
     <button class="ghost" id="closeSettings">关闭</button>
   </div>
 </div>
@@ -494,7 +494,7 @@ function noteAction(text) {
     try { localStorage.setItem('eira_action', JSON.stringify(actionState)); } catch(e) {}
   }
   if (/(等我|等我一下|等我会儿|快点的吧|快收拾|再磨蹭|等你过来|你快点|赶紧过来|我在.{0,6}等你)/.test(t)) {
-    meetState = { start: Date.now(), dur: 45 };
+    meetState = { start: Date.now(), dur: 120 };
     try { localStorage.setItem('eira_meet', JSON.stringify(meetState)); } catch(e) {}
   }
 }
